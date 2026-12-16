@@ -1,9 +1,9 @@
 import type { MetadataRoute } from "next";
+import { getAppUrl } from "@/lib/site-url";
 
 export default function robots(): MetadataRoute.Robots {
-  const siteUrl = process.env.APP_URL || "http://localhost:3000";
   return {
     rules: { userAgent: "*", allow: "/", disallow: "/api/" },
-    sitemap: new URL("/sitemap.xml", siteUrl).toString(),
+    sitemap: new URL("/sitemap.xml", getAppUrl()).toString(),
   };
 }

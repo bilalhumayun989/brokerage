@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { createTransport } from "nodemailer";
+import { getAppUrl } from "@/lib/site-url";
 import { records } from "./records";
 
 const derive = promisify(scrypt);
@@ -26,11 +27,12 @@ function mailSettings() {
 }
 
 export async function POST(req: NextRequest) {
+  const configuredOrigin = process.env.APP_URL ? getAppUrl().origin : undefined;
   if (
     req.headers.get("content-type") !== "application/json" ||
     (req.headers.has("origin") &&
       req.headers.get("origin") !== req.nextUrl.origin &&
-      req.headers.get("origin") !== process.env.APP_URL)
+      req.headers.get("origin") !== configuredOrigin)
   )
     return fail("Invalid request", 403);
   const db = database();
@@ -69,8 +71,7 @@ export async function POST(req: NextRequest) {
       if (typeof password !== "string" || password.length < 8 || password.length > 1024)
         return fail("Enter a password between 8 and 1024 characters.");
       const mail = mailSettings();
-      const { APP_URL } = process.env;
-      if (!mail || !APP_URL)
+      if (!mail || !process.env.APP_URL)
         return fail("Email verification is not configured. Contact the administrator.", 503);
       await db`delete from pending_registrations where expires<=now()`;
       const [existing] = await db`select id from app_users where email=${email}`;
@@ -88,7 +89,7 @@ export async function POST(req: NextRequest) {
  where pending_registrations.created_at < now()-interval '1 minute' returning email`;
       if (!pending.length)
         return fail("A verification email was sent recently. Wait one minute before requesting another.", 429);
-      const verifyUrl = new URL("/verify-email", APP_URL).href + "#" + token;
+      const verifyUrl = new URL("/verify-email", getAppUrl()).href + "#" + token;
       try {
         await mail.transport.sendMail({
           from: { name: "Brokerage Hisab", address: mail.from },
@@ -121,14 +122,13 @@ export async function POST(req: NextRequest) {
     }
     if (action === "reset") {
       const mail = mailSettings();
-      const { APP_URL } = process.env;
-      if (!mail || !APP_URL)
+      if (!mail || !process.env.APP_URL)
         return fail("Password recovery email is not configured.");
       const token = random();
       const rows =
         await db`update app_users set reset_hash=${digest(token)},reset_until=now()+interval '30 minutes' where email=${email} and (reset_until is null or reset_until<now()+interval '29 minutes') returning id`;
       if (rows.length) {
-        const resetUrl = new URL("/reset-password", APP_URL).href + "#" + token;
+        const resetUrl = new URL("/reset-password", getAppUrl()).href + "#" + token;
         try {
           await mail.transport.sendMail({
             from: { name: "Brokerage Hisab", address: mail.from },
@@ -195,7 +195,7 @@ export async function POST(req: NextRequest) {
         sameSite: "lax",
         secure:
           req.nextUrl.protocol === "https:" ||
-          process.env.APP_URL?.startsWith("https://"),
+          (process.env.APP_URL ? getAppUrl().protocol === "https:" : false),
         maxAge: 604800,
         path: "/",
       });
