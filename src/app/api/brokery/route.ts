@@ -10,6 +10,21 @@ const random = () => randomBytes(32).toString("hex");
 const json = (value: unknown = null) => NextResponse.json(value);
 const fail = (error: string, status = 400) =>
   NextResponse.json({ error }, { status });
+
+function mailSettings() {
+  const { SMTP_URL, EMAIL_USER, EMAIL_PASS, MAIL_FROM } = process.env;
+  const transport = SMTP_URL
+    ? createTransport(SMTP_URL)
+    : EMAIL_USER && EMAIL_PASS
+      ? createTransport({
+          service: "gmail",
+          auth: { user: EMAIL_USER, pass: EMAIL_PASS },
+        })
+      : null;
+  const from = MAIL_FROM || (EMAIL_USER && EMAIL_PASS ? EMAIL_USER : "");
+  return transport && from ? { transport, from } : null;
+}
+
 export async function POST(req: NextRequest) {
   if (
     req.headers.get("content-type") !== "application/json" ||
@@ -50,27 +65,87 @@ export async function POST(req: NextRequest) {
         email.length > 254)
     )
       return fail("Enter a valid email address.");
+    if (action === "register") {
+      if (typeof password !== "string" || password.length < 8 || password.length > 1024)
+        return fail("Enter a password between 8 and 1024 characters.");
+      const mail = mailSettings();
+      const { APP_URL } = process.env;
+      if (!mail || !APP_URL)
+        return fail("Email verification is not configured. Contact the administrator.", 503);
+      await db`delete from pending_registrations where expires<=now()`;
+      const [existing] = await db`select id from app_users where email=${email}`;
+      if (existing)
+        return fail("An account already exists for this email. Sign in or reset your password.");
+
+      const salt = random();
+      const key = (await derive(password, salt, 64)) as Buffer;
+      const passwordHash = salt + ":" + key.toString("hex");
+      const token = random();
+      const pending = await db`insert into pending_registrations(email,password_hash,verification_hash,expires)
+ values(${email},${passwordHash},${digest(token)},now()+interval '24 hours')
+ on conflict (email) do update set password_hash=excluded.password_hash,
+ verification_hash=excluded.verification_hash,expires=excluded.expires,created_at=now()
+ where pending_registrations.created_at < now()-interval '1 minute' returning email`;
+      if (!pending.length)
+        return fail("A verification email was sent recently. Wait one minute before requesting another.", 429);
+      const verifyUrl = new URL("/verify-email", APP_URL).href + "#" + token;
+      try {
+        await mail.transport.sendMail({
+          from: { name: "Brokerage Hisab", address: mail.from },
+          to: email,
+          subject: "Verify your Brokerage Hisab email",
+          text: `Brokerage Hisab\n\nVerify your email to finish creating your account: ${verifyUrl}\n\nThis link expires in 24 hours. If you did not request this, you can ignore this email.`,
+          html: `<div style="margin:0;background:#f7f8f7;padding:32px 16px;font-family:Arial,sans-serif;color:#222"><div style="max-width:520px;margin:0 auto;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:32px"><p style="margin:0 0 24px;color:#1e5b53;font-size:14px;font-weight:700;letter-spacing:.08em;text-transform:uppercase">Brokerage Hisab</p><h1 style="margin:0 0 16px;font-size:22px">Verify your email</h1><p style="margin:0 0 24px;line-height:1.6;color:#555">Confirm this email address to finish creating your Brokerage Hisab account.</p><p style="margin:0 0 24px"><a href="${verifyUrl}" style="display:inline-block;border-radius:8px;background:#1e5b53;padding:12px 20px;color:#fff;text-decoration:none;font-weight:700">Verify email address</a></p><p style="margin:0 0 12px;font-size:13px;line-height:1.6;color:#666">This link expires in 24 hours. If the button does not work, copy this address into your browser:<br><a href="${verifyUrl}" style="color:#1e5b53;word-break:break-all">${verifyUrl}</a></p><p style="margin:20px 0 0;border-top:1px solid #eee;padding-top:16px;font-size:12px;color:#888">If you did not request this email, you can safely ignore it.</p></div></div>`,
+        });
+      } catch {
+        await db`delete from pending_registrations where email=${email} and verification_hash=${digest(token)}`;
+        console.error("Unable to send account verification email.");
+        return fail("We could not send the verification email. Check the email settings or try again.", 503);
+      }
+      return json({ message: "Verification email sent." });
+    }
+    if (action === "verifyEmail") {
+      const token = String(b.token ?? "");
+      if (!/^[a-f0-9]{64}$/.test(token))
+        return fail("This verification link is invalid or expired.");
+      const created = await db.begin(async (tx) => {
+        const [pending] = await tx`delete from pending_registrations
+ where verification_hash=${digest(token)} and expires>now() returning email,password_hash`;
+        if (!pending) return false;
+        await tx`insert into app_users(email,password_hash) values(${pending.email},${pending.password_hash})`;
+        return true;
+      });
+      return created
+        ? json({ message: "Email verified. Your account is waiting for administrator approval." })
+        : fail("This verification link is invalid or expired.");
+    }
     if (action === "reset") {
-      const { SMTP_URL, APP_URL, MAIL_FROM } = process.env;
-      if (!SMTP_URL || !APP_URL || !MAIL_FROM)
+      const mail = mailSettings();
+      const { APP_URL } = process.env;
+      if (!mail || !APP_URL)
         return fail("Password recovery email is not configured.");
       const token = random();
       const rows =
         await db`update app_users set reset_hash=${digest(token)},reset_until=now()+interval '30 minutes' where email=${email} and (reset_until is null or reset_until<now()+interval '29 minutes') returning id`;
-      if (rows.length)
-        await createTransport(SMTP_URL).sendMail({
-          from: MAIL_FROM,
-          to: { name: "", address: email },
-          subject: "Reset your Brokery password",
-          text:
-            "Use this link within 30 minutes: " +
-            new URL("/reset-password", APP_URL).href +
-            "\x23" +
-            token,
-        });
+      if (rows.length) {
+        const resetUrl = new URL("/reset-password", APP_URL).href + "#" + token;
+        try {
+          await mail.transport.sendMail({
+            from: { name: "Brokerage Hisab", address: mail.from },
+            to: email,
+            subject: "Reset your Brokerage Hisab password",
+            text: `Brokerage Hisab\n\nUse this link within 30 minutes to reset your password: ${resetUrl}\n\nIf you did not request this, you can ignore this email.`,
+            html: `<div style="margin:0;background:#f7f8f7;padding:32px 16px;font-family:Arial,sans-serif;color:#222"><div style="max-width:520px;margin:0 auto;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:32px"><p style="margin:0 0 24px;color:#1e5b53;font-size:14px;font-weight:700;letter-spacing:.08em;text-transform:uppercase">Brokerage Hisab</p><h1 style="margin:0 0 16px;font-size:22px">Reset your password</h1><p style="margin:0 0 24px;line-height:1.6;color:#555">We received a request to reset your Brokerage Hisab password. This link is valid for 30 minutes.</p><p style="margin:0 0 24px"><a href="${resetUrl}" style="display:inline-block;border-radius:8px;background:#1e5b53;padding:12px 20px;color:#fff;text-decoration:none;font-weight:700">Reset password</a></p><p style="margin:0 0 12px;font-size:13px;line-height:1.6;color:#666">If the button does not work, copy this address into your browser:<br><a href="${resetUrl}" style="color:#1e5b53;word-break:break-all">${resetUrl}</a></p><p style="margin:20px 0 0;border-top:1px solid #eee;padding-top:16px;font-size:12px;color:#888">If you did not request a password reset, you can safely ignore this email.</p></div></div>`,
+          });
+        } catch {
+          await db`update app_users set reset_hash=null,reset_until=null where email=${email} and reset_hash=${digest(token)}`;
+          console.error("Unable to send password recovery email.");
+          return fail("We could not send the password reset email. Check the email settings or try again.", 503);
+        }
+      }
       return json();
     }
-    if (["login", "register", "password"].includes(action)) {
+    if (["login", "password"].includes(action)) {
       if (
         typeof password !== "string" ||
         password.length < 8 ||

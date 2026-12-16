@@ -8,6 +8,13 @@ CREATE TABLE IF NOT EXISTS app_users (
  created_at timestamptz DEFAULT now(),
  reset_hash text UNIQUE, reset_until timestamptz
 );
+CREATE TABLE IF NOT EXISTS pending_registrations (
+ email text PRIMARY KEY,
+ password_hash text NOT NULL,
+ verification_hash text UNIQUE NOT NULL,
+ expires timestamptz NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now()
+);
 CREATE TABLE IF NOT EXISTS sessions (
  digest text PRIMARY KEY, user_id uuid NOT NULL REFERENCES app_users ON DELETE CASCADE,
  expires timestamptz NOT NULL DEFAULT now()+interval '7 days'

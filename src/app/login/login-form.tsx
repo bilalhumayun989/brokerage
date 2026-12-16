@@ -33,7 +33,13 @@ export default function LoginForm() {
     setError(null);
     setNotice(null);
     try {
-      await (isSignUp ? signUp : signIn)(trimmedEmail, password);
+      if (isSignUp) {
+        await signUp(trimmedEmail, password);
+        setPassword("");
+        setNotice("Verification email sent. Open the link in your email to create your account. The link expires in 24 hours.");
+        return;
+      }
+      await signIn(trimmedEmail, password);
       window.location.replace("/entry");
     } catch (e) {
       setError(mapError(e).message);
@@ -53,7 +59,7 @@ export default function LoginForm() {
     setNotice(null);
     try {
       await requestPasswordReset(trimmedEmail);
-      setNotice("Password reset email sent. Open it on this device.");
+      setNotice("If an account exists for this email, password reset instructions have been sent. Check your inbox and spam folder.");
     } catch (e) {
       setError(mapError(e).message);
     } finally {
@@ -129,10 +135,10 @@ export default function LoginForm() {
               <FilledButton type="submit" loading={loading}>
                 {loading
                   ? isSignUp
-                    ? "Creating account..."
+                    ? "Sending verification email..."
                     : "Signing in..."
                   : isSignUp
-                    ? "Create account"
+                    ? "Send verification email"
                     : "Sign in"}
               </FilledButton>
             </form>
