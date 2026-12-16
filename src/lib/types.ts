@@ -1,0 +1,56 @@
+export interface Party {
+  id: string;
+  name: string;
+  commissionPerBagPaise: bigint;
+  createdAt: string;
+  updatedAt: string;
+  qualityNote: string | null;
+}
+
+export interface BrokeryEntry {
+  id: string;
+  partyId: string;
+  partyName: string;
+  partyDeleted: boolean;
+  bags: number;
+  ratePaise: bigint;
+  commissionPerBagPaise: bigint;
+  totalAmountPaise: bigint;
+  totalBrokeryPaise: bigint;
+  createdAt: string; // ISO
+  updatedAt: string; // ISO
+  qualityNote: string | null;
+  partyQualityNote: string | null;
+}
+
+export interface PartySummary {
+  partyId: string;
+  partyName: string;
+  partyDeleted: boolean;
+  entryCount: number;
+  totalBags: number;
+  totalAmountPaise: bigint;
+  totalBrokeryPaise: bigint;
+}
+
+export interface HistorySummary {
+  totalCount: number;
+  totalBags: number;
+  totalAmountPaise: bigint;
+  totalBrokeryPaise: bigint;
+}
+
+export const emptyHistorySummary: HistorySummary = {
+  totalCount: 0,
+  totalBags: 0,
+  totalAmountPaise: 0n,
+  totalBrokeryPaise: 0n,
+};
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  role: string;
+  status: string;
+  createdAt: string;
+}

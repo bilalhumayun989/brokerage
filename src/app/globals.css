@@ -1,0 +1,19 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #1e5b53;
+  --color-primary-soft: #e7efee;
+  --color-surface: #f7f8f7;
+  --color-danger: #b3261e;
+}
+
+html,
+body {
+  background-color: var(--color-surface);
+  color: rgba(0, 0, 0, 0.87);
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  scrollbar-width: thin;
+}
