@@ -6,15 +6,19 @@ CREATE TABLE IF NOT EXISTS app_users (
  role text NOT NULL DEFAULT 'user' CHECK(role IN ('admin','user')),
  status text NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
  created_at timestamptz DEFAULT now(),
- reset_hash text UNIQUE, reset_until timestamptz
+ reset_hash text UNIQUE, reset_until timestamptz,
+ reset_attempts integer NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS pending_registrations (
  email text PRIMARY KEY,
  password_hash text NOT NULL,
  verification_hash text UNIQUE NOT NULL,
  expires timestamptz NOT NULL,
- created_at timestamptz NOT NULL DEFAULT now()
+ created_at timestamptz NOT NULL DEFAULT now(),
+ attempts integer NOT NULL DEFAULT 0
 );
+ALTER TABLE app_users ADD COLUMN IF NOT EXISTS reset_attempts integer NOT NULL DEFAULT 0;
+ALTER TABLE pending_registrations ADD COLUMN IF NOT EXISTS attempts integer NOT NULL DEFAULT 0;
 CREATE TABLE IF NOT EXISTS sessions (
  digest text PRIMARY KEY, user_id uuid NOT NULL REFERENCES app_users ON DELETE CASCADE,
  expires timestamptz NOT NULL DEFAULT now()+interval '7 days'

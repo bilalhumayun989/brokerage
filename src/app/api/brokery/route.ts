@@ -1,6 +1,6 @@
 import { database, digest, sessionUser } from "@/lib/session";
 import { NextRequest, NextResponse } from "next/server";
-import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { randomBytes, randomInt, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { createTransport } from "nodemailer";
 import { getAppUrl } from "@/lib/site-url";
@@ -62,7 +62,7 @@ export async function POST(req: NextRequest) {
       return res;
     }
     if (
-      ["login", "register", "reset"].includes(action) &&
+      ["login", "register", "registerApp", "reset", "resetApp", "verifyAppOtp", "passwordAppOtp"].includes(action) &&
       (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email) ||
         email.length > 254)
     )
@@ -105,6 +105,62 @@ export async function POST(req: NextRequest) {
       }
       return json({ message: "Verification email sent." });
     }
+    if (action === "registerApp") {
+      if (typeof password !== "string" || password.length < 8 || password.length > 1024)
+        return fail("Enter a password between 8 and 1024 characters.");
+      const mail = mailSettings();
+      if (!mail) return fail("Email verification is not configured. Contact the administrator.", 503);
+      await db`delete from pending_registrations where expires<=now()`;
+      const [existing] = await db`select id from app_users where email=${email}`;
+      if (existing) return fail("An account already exists for this email. Sign in or reset your password.");
+      const salt = random();
+      const key = (await derive(password, salt, 64)) as Buffer;
+      const passwordHash = salt + ":" + key.toString("hex");
+      const otp = String(randomInt(100000, 1000000));
+      const otpHash = digest(`${email}:${otp}`);
+      const pending = await db`insert into pending_registrations(email,password_hash,verification_hash,expires)
+ values(${email},${passwordHash},${otpHash},now()+interval '10 minutes')
+ on conflict (email) do update set password_hash=excluded.password_hash,verification_hash=excluded.verification_hash,
+ expires=excluded.expires,created_at=now(),attempts=0
+ where pending_registrations.created_at<now()-interval '1 minute' returning email`;
+      if (!pending.length) return fail("A verification code was sent recently. Wait one minute before requesting another.", 429);
+      try {
+        await mail.transport.sendMail({
+          from: { name: "Brokerage Hisab", address: mail.from }, to: email,
+          subject: "Your Brokerage Hisab verification code",
+          text: `Your Brokerage Hisab verification code is ${otp}. It expires in 10 minutes. If you did not request this, ignore this email.`,
+          html: `<p>Your Brokerage Hisab verification code is:</p><p style="font-size:30px;font-weight:bold;letter-spacing:8px">${otp}</p><p>It expires in 10 minutes. If you did not request this, ignore this email.</p>`,
+        });
+      } catch {
+        await db`delete from pending_registrations where email=${email} and verification_hash=${otpHash}`;
+        console.error("Unable to send app verification code.");
+        return fail("We could not send the verification code. Check the email settings or try again.", 503);
+      }
+      return json({ message: "Verification code sent. Enter it in the app." });
+    }
+    if (action === "verifyAppOtp") {
+      const otp = String(b.otp ?? "");
+      if (!/^\d{6}$/.test(otp)) return fail("Enter the 6-digit verification code.");
+      const created = await db.begin(async (tx) => {
+        const [pending] = await tx`select email,password_hash,verification_hash,attempts from pending_registrations
+ where email=${email} and expires>now() for update`;
+        if (!pending) return false;
+        if (pending.attempts >= 5) return "locked";
+        const expected = Buffer.from(pending.verification_hash, "hex");
+        const supplied = Buffer.from(digest(`${email}:${otp}`), "hex");
+        if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) {
+          await tx`update pending_registrations set attempts=attempts+1 where email=${email}`;
+          return false;
+        }
+        await tx`delete from pending_registrations where email=${email}`;
+        await tx`insert into app_users(email,password_hash) values(${email},${pending.password_hash})`;
+        return true;
+      });
+      if (created === "locked") return fail("Too many incorrect codes. Request a new verification code.", 429);
+      return created
+        ? json({ message: "Email verified. Your account is waiting for administrator approval." })
+        : fail("The verification code is invalid or expired.");
+    }
     if (action === "verifyEmail") {
       const token = String(b.token ?? "");
       if (!/^[a-f0-9]{64}$/.test(token))
@@ -119,6 +175,29 @@ export async function POST(req: NextRequest) {
       return created
         ? json({ message: "Email verified. Your account is waiting for administrator approval." })
         : fail("This verification link is invalid or expired.");
+    }
+    if (action === "resetApp") {
+      const mail = mailSettings();
+      if (!mail) return fail("Password recovery email is not configured.", 503);
+      const otp = String(randomInt(100000, 1000000));
+      const otpHash = digest(`${email}:${otp}`);
+      const rows = await db`update app_users set reset_hash=${otpHash},reset_until=now()+interval '10 minutes',reset_attempts=0
+ where email=${email} and (reset_until is null or reset_until<now()+interval '9 minutes') returning id`;
+      if (rows.length) {
+        try {
+          await mail.transport.sendMail({
+            from: { name: "Brokerage Hisab", address: mail.from }, to: email,
+            subject: "Your Brokerage Hisab password reset code",
+            text: `Your Brokerage Hisab password reset code is ${otp}. Enter it in the app within 10 minutes. If you did not request this, ignore this email.`,
+            html: `<p>Your Brokerage Hisab password reset code is:</p><p style="font-size:30px;font-weight:bold;letter-spacing:8px">${otp}</p><p>Enter it in the app within 10 minutes. If you did not request this, ignore this email.</p>`,
+          });
+        } catch {
+          await db`update app_users set reset_hash=null,reset_until=null,reset_attempts=0 where email=${email} and reset_hash=${otpHash}`;
+          console.error("Unable to send app password reset code.");
+          return fail("We could not send the reset code. Check the email settings or try again.", 503);
+        }
+      }
+      return json({ message: "If an account exists for this email, a reset code was sent." });
     }
     if (action === "reset") {
       const mail = mailSettings();
@@ -144,6 +223,34 @@ export async function POST(req: NextRequest) {
         }
       }
       return json();
+    }
+    if (action === "passwordAppOtp") {
+      if (typeof password !== "string" || password.length < 8 || password.length > 1024)
+        return fail("Enter a password between 8 and 1024 characters.");
+      const otp = String(b.otp ?? "");
+      if (!/^\d{6}$/.test(otp)) return fail("Enter the 6-digit password reset code.");
+      const changed = await db.begin(async (tx) => {
+        const [user] = await tx`select id,reset_hash,reset_attempts from app_users
+ where email=${email} and reset_until>now() for update`;
+        if (!user) return false;
+        if (user.reset_attempts >= 5) return "locked";
+        const expected = Buffer.from(user.reset_hash ?? "", "hex");
+        const supplied = Buffer.from(digest(`${email}:${otp}`), "hex");
+        if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) {
+          await tx`update app_users set reset_attempts=reset_attempts+1 where id=${user.id}`;
+          return false;
+        }
+        const salt = random();
+        const key = (await derive(password, salt, 64)) as Buffer;
+        const hash = salt + ":" + key.toString("hex");
+        await tx`update app_users set password_hash=${hash},reset_hash=null,reset_until=null,reset_attempts=0 where id=${user.id}`;
+        await tx`delete from sessions where user_id=${user.id}`;
+        return true;
+      });
+      if (changed === "locked") return fail("Too many incorrect codes. Request a new reset code.", 429);
+      return changed
+        ? json({ message: "Password updated. Sign in with your new password." })
+        : fail("The reset code is invalid or expired.");
     }
     if (["login", "password"].includes(action)) {
       if (
