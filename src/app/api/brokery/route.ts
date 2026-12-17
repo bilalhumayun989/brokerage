@@ -54,6 +54,8 @@ export async function POST(req: NextRequest) {
     const email = String(b.email ?? "")
       .trim()
       .toLowerCase();
+    if (["registerLegacy", "registerAppLegacy", "verifyAppOtpLegacy", "verifyEmailLegacy"].includes(action))
+      return fail("Email verification has been removed. New accounts wait for administrator approval.", 410);
     const session = digest(req.cookies.get("brokery")?.value ?? "");
     if (action === "logout") {
       await db`delete from sessions where digest=${session} or expires<=now()`;
@@ -62,7 +64,7 @@ export async function POST(req: NextRequest) {
       return res;
     }
     if (
-      ["login", "register", "registerApp", "reset", "resetApp", "verifyAppOtp", "passwordAppOtp"].includes(action) &&
+      ["login", "register", "reset", "resetApp", "passwordAppOtp"].includes(action) &&
       (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email) ||
         email.length > 254)
     )
@@ -70,6 +72,17 @@ export async function POST(req: NextRequest) {
     if (action === "register") {
       if (typeof password !== "string" || password.length < 8 || password.length > 1024)
         return fail("Enter a password between 8 and 1024 characters.");
+      const [account] = await db`select id from app_users where email=${email}`;
+      if (account)
+        return fail("An account already exists for this email. Sign in or reset your password.");
+      const salt = random();
+      const key = (await derive(password, salt, 64)) as Buffer;
+      const passwordHash = salt + ":" + key.toString("hex");
+      await db`insert into app_users(email,password_hash,status) values(${email},${passwordHash},'pending')`;
+      return json({ message: "Account created. Your account is waiting for administrator approval." });
+    }
+
+    if (action === "registerLegacy") {
       const mail = mailSettings();
       if (!mail || !process.env.APP_URL)
         return fail("Email verification is not configured. Contact the administrator.", 503);
@@ -105,7 +118,7 @@ export async function POST(req: NextRequest) {
       }
       return json({ message: "Verification email sent." });
     }
-    if (action === "registerApp") {
+    if (action === "registerAppLegacy") {
       if (typeof password !== "string" || password.length < 8 || password.length > 1024)
         return fail("Enter a password between 8 and 1024 characters.");
       const mail = mailSettings();
@@ -138,7 +151,7 @@ export async function POST(req: NextRequest) {
       }
       return json({ message: "Verification code sent. Enter it in the app." });
     }
-    if (action === "verifyAppOtp") {
+    if (action === "verifyAppOtpLegacy") {
       const otp = String(b.otp ?? "");
       if (!/^\d{6}$/.test(otp)) return fail("Enter the 6-digit verification code.");
       const created = await db.begin(async (tx) => {
@@ -161,7 +174,7 @@ export async function POST(req: NextRequest) {
         ? json({ message: "Email verified. Your account is waiting for administrator approval." })
         : fail("The verification code is invalid or expired.");
     }
-    if (action === "verifyEmail") {
+    if (action === "verifyEmailLegacy") {
       const token = String(b.token ?? "");
       if (!/^[a-f0-9]{64}$/.test(token))
         return fail("This verification link is invalid or expired.");

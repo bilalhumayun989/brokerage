@@ -1,5 +1,5 @@
-import VerifyEmail from "./verify-email";
+import { redirect } from "next/navigation";
 
 export default function VerifyEmailPage() {
-  return <VerifyEmail />;
+  redirect("/login");
 }

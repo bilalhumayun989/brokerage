@@ -36,7 +36,8 @@ export default function LoginForm() {
       if (isSignUp) {
         await signUp(trimmedEmail, password);
         setPassword("");
-        setNotice("Verification email sent. Open the link in your email to create your account. The link expires in 24 hours.");
+        setIsSignUp(false);
+        setNotice("Account created. Wait for administrator approval before signing in.");
         return;
       }
       await signIn(trimmedEmail, password);
@@ -135,10 +136,10 @@ export default function LoginForm() {
               <FilledButton type="submit" loading={loading}>
                 {loading
                   ? isSignUp
-                    ? "Sending verification email..."
+                    ? "Creating account..."
                     : "Signing in..."
                   : isSignUp
-                    ? "Send verification email"
+                    ? "Create account"
                     : "Sign in"}
               </FilledButton>
             </form>
