@@ -4,7 +4,8 @@
   "private": true,
   "version": "1.0.0",
   "scripts": {
-    "db:init": "node --env-file=.env.local db-init.mjs",
+    "db:init": "node db-init.mjs",
+    "db:init:local": "node --env-file=.env.local db-init.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start"
