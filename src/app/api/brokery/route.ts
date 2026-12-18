@@ -345,7 +345,11 @@ export async function POST(req: NextRequest) {
     }
     const result = await records(db, user.id, b);
     return result === undefined
-      ? fail("Record unavailable. Refresh and try again.")
+      ? fail(
+          action === "addRecovery"
+            ? "Recovery exceeds the remaining balance or the party is unavailable. Refresh and try again."
+            : "Record unavailable. Refresh and try again.",
+        )
       : json(result);
   } catch (e) {
     const code = (e as { code?: string }).code;

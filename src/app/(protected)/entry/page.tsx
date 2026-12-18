@@ -1,30 +1,25 @@
-"use client";
+﻿"use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createEntry } from "@/lib/repositories/entries-repository";
-import { formatRupees, multiplyBags } from "@/lib/money";
+import { addQuality, fetchQualities } from "@/lib/repositories/qualities-repository";
+import { formatRupees, multiplyBags, toInputString } from "@/lib/money";
+import { todayKey } from "@/lib/history-filter";
 import {
   filterDecimalInput,
   filterDigitsInput,
   parseValidBags,
+  parseValidCommission,
   parseValidRate,
+  validatePartyName,
 } from "@/lib/validators";
+import type { Quality } from "@/lib/types";
 import { userMessage, useAppState, useToast } from "@/components/app-state";
-import { PartySelect } from "@/components/party-select";
 import { useSignOut } from "@/components/shell";
-import {
-  Card,
-  FilledButton,
-  PageHeader,
-  StatBox,
-  TextButton,
-  TextInput,
-} from "@/components/ui";
+import { Card, FilledButton, inputClass, PageHeader, TextInput } from "@/components/ui";
 
 function newUuid(): string {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID();
-  }
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
   return `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`;
 }
 
@@ -32,135 +27,312 @@ export default function EntryPage() {
   const state = useAppState();
   const { showToast } = useToast();
   const signOut = useSignOut();
-
+  const [partyName, setPartyName] = useState("");
+  const [selectedPartyId, setSelectedPartyId] = useState<string | null>(null);
   const [bags, setBags] = useState("");
   const [rate, setRate] = useState("");
-  const [selectedPartyId, setSelectedPartyId] = useState<string | null>(null);
+  const [commission, setCommission] = useState("50");
+  const [buyer, setBuyer] = useState("");
+  const [entryDate, setEntryDate] = useState(todayKey());
+  const [qualityName, setQualityName] = useState("");
+  const [selectedQualityId, setSelectedQualityId] = useState<string | null>(null);
+  const [qualities, setQualities] = useState<Quality[]>([]);
+  const [loadingQualities, setLoadingQualities] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [addingParty, setAddingParty] = useState(false);
+  const [addingQuality, setAddingQuality] = useState(false);
+  const [partyDropdownOpen, setPartyDropdownOpen] = useState(false);
+  const [qualityDropdownOpen, setQualityDropdownOpen] = useState(false);
+  const [partyActiveIndex, setPartyActiveIndex] = useState(-1);
+  const [qualityActiveIndex, setQualityActiveIndex] = useState(-1);
   const pendingIdRef = useRef<string>(newUuid());
+  const dateRef = useRef<HTMLInputElement>(null);
+  const partyRef = useRef<HTMLInputElement>(null);
+  const buyerRef = useRef<HTMLInputElement>(null);
+  const qualityRef = useRef<HTMLInputElement>(null);
+  const bagsRef = useRef<HTMLInputElement>(null);
+  const rateRef = useRef<HTMLInputElement>(null);
+  const commissionRef = useRef<HTMLInputElement>(null);
 
-  const parties = state.parties;
-
-  // Keep selection valid when the shared parties cache refreshes.
   useEffect(() => {
-    if (selectedPartyId === null) return;
-    if (state.hasLoaded && !parties.some((p) => p.id === selectedPartyId)) {
-      setSelectedPartyId(null);
+    void fetchQualities()
+      .then(setQualities)
+      .catch((error) => showToast(userMessage(error)))
+      .finally(() => setLoadingQualities(false));
+  }, [showToast]);
+
+  const partyMatches = useMemo(() => {
+    const query = partyName.trim().toLowerCase();
+    return (query ? state.parties.filter((item) => item.name.toLowerCase().includes(query)) : state.parties).slice(0, 6);
+  }, [partyName, state.parties]);
+  const qualityMatches = useMemo(() => {
+    const query = qualityName.trim().toLowerCase();
+    return (query ? qualities.filter((item) => item.name.toLowerCase().includes(query)) : qualities).slice(0, 6);
+  }, [qualityName, qualities]);
+
+  const party = state.findById(selectedPartyId);
+  const commissionPaise = parseValidCommission(commission) ?? 0n;
+  const liveBags = parseValidBags(bags) ?? 0;
+  const liveRatePaise = parseValidRate(rate) ?? 0n;
+  const totalAmount = multiplyBags(liveBags, liveRatePaise);
+  const totalBrokery = multiplyBags(liveBags, commissionPaise);
+  const exactPartyExists = state.parties.some((item) => item.name.toLowerCase() === partyName.trim().toLowerCase());
+  const exactQualityExists = qualities.some((item) => item.name.toLowerCase() === qualityName.trim().toLowerCase());
+
+  function selectParty(id: string) {
+    const selected = state.parties.find((item) => item.id === id);
+    if (!selected) return;
+    setSelectedPartyId(selected.id);
+    setPartyName(selected.name);
+    setCommission(toInputString(selected.commissionPerBagPaise));
+    setPartyDropdownOpen(false);
+    buyerRef.current?.focus();
+  }
+
+  function selectQuality(item: Quality) {
+    setQualityName(item.name);
+    setSelectedQualityId(item.id);
+    setQualityDropdownOpen(false);
+    bagsRef.current?.focus();
+  }
+
+  function advanceOnEnter(event: React.KeyboardEvent<HTMLInputElement>, next: () => void) {
+    if (event.key === "Enter") { event.preventDefault(); next(); }
+  }
+
+  function handleDropdownKeys<T>(
+    event: React.KeyboardEvent<HTMLInputElement>,
+    items: T[],
+    activeIndex: number,
+    setActiveIndex: (index: number) => void,
+    select: (item: T) => void,
+    add: () => void,
+    hasNewValue: boolean,
+  ) {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const direction = event.key === "ArrowDown" ? 1 : -1;
+      const optionCount = items.length + (hasNewValue ? 1 : 0);
+      if (!optionCount) return;
+      setActiveIndex((activeIndex + direction + optionCount) % optionCount);
+      return;
     }
-  }, [parties, state.hasLoaded, selectedPartyId]);
+    if (event.key === "Escape") {
+      setPartyDropdownOpen(false);
+      setQualityDropdownOpen(false);
+      return;
+    }
+    if (event.key === "Enter" && activeIndex >= 0) {
+      event.preventDefault();
+      if (activeIndex < items.length) select(items[activeIndex]);
+      else add();
+    }
+  }
+
+  async function createParty() {
+    const nameError = validatePartyName(partyName);
+    const commissionValue = parseValidCommission(commission);
+    if (nameError) return showToast(nameError);
+    if (commissionValue === null) return showToast("Enter a valid brokerage per bag.");
+    setAddingParty(true);
+    try {
+      const created = await state.addParty(partyName.trim(), commissionValue);
+      setSelectedPartyId(created.id);
+      setPartyName(created.name);
+      setCommission(toInputString(created.commissionPerBagPaise));
+      setPartyDropdownOpen(false);
+      buyerRef.current?.focus();
+      showToast("Party added");
+    } catch (error) {
+      showToast(userMessage(error));
+    } finally {
+      setAddingParty(false);
+    }
+  }
+
+  async function createQuality() {
+    const name = qualityName.trim();
+    if (!name) return showToast("Enter a quality name.");
+    if (name.length > 80) return showToast("Quality name must be at most 80 characters.");
+    setAddingQuality(true);
+    try {
+      const created = await addQuality(name);
+      setQualities((current) => [...current.filter((item) => item.id !== created.id), created].sort((a, b) => a.name.localeCompare(b.name)));
+      setQualityName(created.name);
+      setSelectedQualityId(created.id);
+      setQualityDropdownOpen(false);
+      bagsRef.current?.focus();
+      showToast("Quality added");
+    } catch (error) {
+      showToast(userMessage(error));
+    } finally {
+      setAddingQuality(false);
+    }
+  }
 
   async function save() {
     if (saving) return;
-    const party = state.findById(selectedPartyId);
     const bagsValue = parseValidBags(bags);
     const ratePaise = parseValidRate(rate);
-
-    if (party === null) {
-      showToast("Select a party");
-      return;
-    }
-    if (bagsValue === null) {
-      showToast("Enter valid number of bags (1 to 1,000,000)");
-      return;
-    }
-    if (ratePaise === null) {
-      showToast("Enter a valid price per bag");
-      return;
-    }
-
+    if (!party || party.name.toLowerCase() !== partyName.trim().toLowerCase()) return showToast("Select an existing party or add this party first.");
+    if (!qualityName.trim() || !selectedQualityId) return showToast("Choose or add a quality first.");
+    if (bagsValue === null) return showToast("Enter valid number of bags (1 to 1,000,000).");
+    if (ratePaise === null) return showToast("Enter a valid price per bag.");
+    if (commissionPaise <= 0n) return showToast("Enter a valid brokerage per bag.");
+    if (!entryDate) return showToast("Choose the entry date.");
     setSaving(true);
     try {
-      const entryId = pendingIdRef.current;
-      await createEntry(entryId, party.id, bagsValue, ratePaise);
+      await createEntry(pendingIdRef.current, party.id, bagsValue, ratePaise, {
+        commissionPaise,
+        buyer: buyer.trim(),
+        qualityId: selectedQualityId,
+        createdAt: new Date(`${entryDate}T12:00:00`).toISOString(),
+      });
       pendingIdRef.current = newUuid();
       setBags("");
       setRate("");
+      setBuyer("");
+      setQualityName("");
+      setSelectedQualityId(null);
+      setEntryDate(todayKey());
       state.bumpEntries();
       showToast("Entry saved");
-    } catch (e) {
-      // Keep typed values so retrying stays safe/idempotent.
-      showToast(userMessage(e));
+    } catch (error) {
+      showToast(userMessage(error));
     } finally {
       setSaving(false);
     }
   }
 
-  const liveBags = parseValidBags(bags) ?? 0;
-  const liveRatePaise = parseValidRate(rate) ?? 0n;
-  const party = state.findById(selectedPartyId);
-  const commPaise = party?.commissionPerBagPaise ?? 0n;
-  const totalAmount = multiplyBags(liveBags, liveRatePaise);
-  const totalBrokery = multiplyBags(liveBags, commPaise);
-
   return (
     <div>
       <PageHeader title="New Entry" onSignOut={signOut} />
-
-      <Card className="mt-5 p-4">
-        <div className="flex flex-col gap-3.5">
-          <div>
-            <span className="mb-1.5 block text-[13px] font-medium text-black/60">Party</span>
-            <PartySelect
-              parties={parties}
-              selectedPartyId={parties.some((p) => p.id === selectedPartyId) ? selectedPartyId : null}
-              onChange={setSelectedPartyId}
-              emptyHint={state.isLoading ? "Loading parties..." : "Add a party first"}
-            />
+      <Card className="mt-4 p-4 sm:p-5">
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="flex items-center justify-between gap-3 lg:col-span-2">
+            <span className="text-sm font-semibold text-black/75">Sale details</span>
+            <label className="flex items-center gap-2 text-sm font-semibold text-black/75">
+              Date
+              <TextInput ref={dateRef} type="date" value={entryDate} disabled={saving} className="max-w-[160px] !py-2 text-sm" onChange={(event) => setEntryDate(event.target.value)} onKeyDown={(event) => advanceOnEnter(event, () => partyRef.current?.focus())} />
+            </label>
           </div>
 
-          {state.storeError !== null && parties.length === 0 && (
-            <div className="flex items-center gap-2">
-              <p className="flex-1 text-xs text-danger">{state.storeError}</p>
-              <TextButton onClick={() => void state.refresh()}>Retry</TextButton>
-            </div>
-          )}
+          <div className="relative lg:col-span-2">
+            <label htmlFor="party-name" className="mb-1.5 block text-sm font-bold text-black/80">Party</label>
+            <TextInput
+              ref={partyRef}
+              id="party-name"
+              value={partyName}
+              disabled={saving}
+              autoComplete="off"
+              placeholder="Type or choose a party"
+              className="!py-2.5 text-sm"
+              onFocus={() => setPartyDropdownOpen(true)}
+              onKeyDown={(event) => {
+                if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Escape" || (event.key === "Enter" && partyActiveIndex >= 0)) {
+                  handleDropdownKeys(event, partyMatches, partyActiveIndex, setPartyActiveIndex, (item) => selectParty(item.id), () => void createParty(), Boolean(partyName.trim() && !exactPartyExists));
+                } else if (event.key === "Enter") {
+                  advanceOnEnter(event, () => { if (partyName.trim() && !exactPartyExists) void createParty(); else if (selectedPartyId) buyerRef.current?.focus(); });
+                }
+              }}
+              onChange={(event) => {
+                const value = event.target.value;
+                const exact = state.parties.find((item) => item.name.toLowerCase() === value.trim().toLowerCase());
+                setPartyName(value);
+                setSelectedPartyId(exact?.id ?? null);
+                if (exact) setCommission(toInputString(exact.commissionPerBagPaise));
+                setPartyDropdownOpen(true);
+                setPartyActiveIndex(-1);
+              }}
+            />
+            {partyDropdownOpen && !selectedPartyId && (
+              <div className="absolute inset-x-0 top-full z-20 mt-1 max-h-64 overflow-y-auto rounded-xl border border-black/10 bg-white shadow-lg">
+                {partyMatches.map((item, index) => (
+                  <button key={item.id} type="button" tabIndex={-1} onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => setPartyActiveIndex(index)} onClick={() => selectParty(item.id)} className={`block w-full px-3 py-2 text-left text-sm ${partyActiveIndex === index ? "bg-primary-soft" : "hover:bg-primary-soft"}`}>
+                    {item.name} <span className="text-black/45">· {formatRupees(item.commissionPerBagPaise)}/bag</span>
+                  </button>
+                ))}
+                {partyMatches.length === 0 && partyName.trim() && <p className="px-3 py-2 text-xs text-black/50">No parties found</p>}
+                {partyName.trim() && !exactPartyExists && <div className="border-t border-black/8 p-2"><button type="button" tabIndex={-1} disabled={addingParty || saving} onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => setPartyActiveIndex(partyMatches.length)} onClick={() => void createParty()} className={`w-full rounded-lg px-3 py-2 text-left text-xs font-semibold text-primary disabled:opacity-50 ${partyActiveIndex === partyMatches.length ? "bg-primary/15" : "bg-primary-soft"}`}>{addingParty ? "Adding party…" : `+ Add “${partyName.trim()}”`}</button></div>}
+              </div>
+            )}
+            {state.storeError && <p className="mt-1 text-xs text-danger">{state.storeError}</p>}
+          </div>
 
           <label className="block">
-            <span className="mb-1.5 block text-[13px] font-medium text-black/60">
-              Number of bags
-            </span>
-            <TextInput
-              inputMode="numeric"
-              value={bags}
-              disabled={saving}
-              onChange={(e) => setBags(filterDigitsInput(e.target.value, 7))}
-            />
+            <span className="mb-1.5 block text-sm font-bold text-black/80">Buyer</span>
+            <TextInput ref={buyerRef} value={buyer} maxLength={100} disabled={saving} placeholder="Buyer name" className="!py-2.5 text-sm" onChange={(event) => setBuyer(event.target.value)} onKeyDown={(event) => advanceOnEnter(event, () => { qualityRef.current?.focus(); setQualityDropdownOpen(true); })} />
           </label>
+          <div className="relative">
+              <label htmlFor="quality-name" className="mb-1.5 block text-sm font-bold text-black/80">Quality <span className="text-danger">*</span></label>
+              <TextInput
+                ref={qualityRef}
+                id="quality-name"
+                value={qualityName}
+                disabled={saving || loadingQualities}
+                autoComplete="off"
+                placeholder={loadingQualities ? "Loading…" : "Type or choose a quality"}
+                className="!py-2.5 text-sm"
+                onFocus={() => setQualityDropdownOpen(true)}
+                onKeyDown={(event) => {
+                  if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Escape" || (event.key === "Enter" && qualityActiveIndex >= 0)) {
+                    handleDropdownKeys(event, qualityMatches, qualityActiveIndex, setQualityActiveIndex, selectQuality, () => void createQuality(), Boolean(qualityName.trim() && !exactQualityExists));
+                  } else if (event.key === "Enter") {
+                    advanceOnEnter(event, () => { if (qualityName.trim() && !exactQualityExists) void createQuality(); else if (selectedQualityId) bagsRef.current?.focus(); else showToast("Choose or add a quality first."); });
+                  }
+                }}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  const exact = qualities.find((item) => item.name.toLowerCase() === value.trim().toLowerCase());
+                  setQualityName(value);
+                  setSelectedQualityId(exact?.id ?? null);
+                  setQualityDropdownOpen(true);
+                  setQualityActiveIndex(-1);
+                }}
+              />
+              {qualityDropdownOpen && !selectedQualityId && (
+                <div className="absolute inset-x-0 top-full z-20 mt-1 max-h-64 overflow-y-auto rounded-xl border border-black/10 bg-white shadow-lg">
+                  {qualityMatches.map((item, index) => (
+                    <button key={item.id} type="button" tabIndex={-1} onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => setQualityActiveIndex(index)} onClick={() => selectQuality(item)} className={`block w-full px-3 py-2 text-left text-sm ${qualityActiveIndex === index ? "bg-primary-soft" : "hover:bg-primary-soft"}`}>
+                      {item.name}
+                    </button>
+                  ))}
+                  {qualityMatches.length === 0 && qualityName.trim() && <p className="px-3 py-2 text-xs text-black/50">No qualities found</p>}
+                  {qualityName.trim() && !exactQualityExists && <div className="border-t border-black/8 p-2"><button type="button" tabIndex={-1} disabled={addingQuality || saving} onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => setQualityActiveIndex(qualityMatches.length)} onClick={() => void createQuality()} className={`w-full rounded-lg px-3 py-2 text-left text-xs font-semibold text-primary disabled:opacity-50 ${qualityActiveIndex === qualityMatches.length ? "bg-primary/15" : "bg-primary-soft"}`}>{addingQuality ? "Adding quality…" : `+ Add “${qualityName.trim()}”`}</button></div>}
+                </div>
+              )}
+          </div>
 
-          <label className="block">
-            <span className="mb-1.5 block text-[13px] font-medium text-black/60">
-              Price of 1 bag
-            </span>
-            <TextInput
-              inputMode="decimal"
-              value={rate}
-              disabled={saving}
-              onChange={(e) =>
-                setRate(filterDecimalInput(e.target.value, { decimalRange: 2, maxIntegerDigits: 9 }))
-              }
-            />
-          </label>
+          <div className="grid grid-cols-2 gap-3 lg:col-span-2 lg:grid-cols-3">
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-bold text-black/80">Bags</span>
+              <TextInput ref={bagsRef} inputMode="numeric" value={bags} disabled={saving} placeholder="0" className="!py-2.5 text-sm" onChange={(event) => setBags(filterDigitsInput(event.target.value, 7))} onKeyDown={(event) => advanceOnEnter(event, () => rateRef.current?.focus())} />
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-bold text-black/80">Price / bag</span>
+              <TextInput ref={rateRef} inputMode="decimal" value={rate} disabled={saving} placeholder="0.00" className="!py-2.5 text-sm" onChange={(event) => setRate(filterDecimalInput(event.target.value, { decimalRange: 2, maxIntegerDigits: 9 }))} onKeyDown={(event) => advanceOnEnter(event, () => commissionRef.current?.focus())} />
+            </label>
+            <label className="col-span-2 block lg:col-span-1">
+              <span className="mb-1.5 block text-sm font-bold text-black/80">Brokerage / bag</span>
+              <TextInput ref={commissionRef} inputMode="decimal" value={commission} disabled={saving} className="!py-2.5 text-sm" onChange={(event) => setCommission(filterDecimalInput(event.target.value, { decimalRange: 2, maxIntegerDigits: 7 }))} onKeyDown={(event) => advanceOnEnter(event, () => void save())} />
+              <span className="mt-1 block text-[11px] text-black/45">Default Rs 50</span>
+            </label>
+          </div>
         </div>
       </Card>
 
-      <div className="mt-4">
-        <div className="flex gap-3">
-          <div className="flex-1">
-            <StatBox label="Total amount" value={formatRupees(totalAmount)} />
-          </div>
-          <div className="flex-1">
-            <StatBox label="Total brokery" value={formatRupees(totalBrokery)} highlight />
-          </div>
+      <Card className="mt-3 grid grid-cols-2 divide-x divide-black/8 p-3">
+        <div className="pr-3">
+          <span className="block text-xs text-black/55">Total amount</span>
+          <strong className="mt-0.5 block text-base">{formatRupees(totalAmount)}</strong>
         </div>
-        {party !== null && (
-          <p className="mt-2 text-xs text-black/55">
-            Brokery rate: {formatRupees(party.commissionPerBagPaise)} per bag
-          </p>
-        )}
-      </div>
-
-      <div className="mt-5">
-        <FilledButton disabled={saving} onClick={() => void save()}>
+        <div className="pl-3">
+          <span className="block text-xs text-black/55">Total brokery</span>
+          <strong className="mt-0.5 block text-base text-primary">{formatRupees(totalBrokery)}</strong>
+        </div>
+      </Card>
+      <div className="mt-3">
+        <FilledButton className="h-12" disabled={saving || addingParty} onClick={() => void save()}>
           {saving ? "Saving..." : "Save entry"}
         </FilledButton>
       </div>

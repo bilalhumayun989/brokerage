@@ -3,17 +3,15 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { BarChart3, ClipboardCheck, PenLine, ScrollText, UserPlus } from "lucide-react";
+import { Banknote, PenLine, ScrollText } from "lucide-react";
 import { signOut } from "@/lib/repositories/auth-repository";
 import { userMessage, useToast } from "./app-state";
 import { ConfirmDialog } from "./ui";
 
 const NAV_ITEMS = [
-  { href: "/parties", label: "Add Party", Icon: UserPlus },
   { href: "/entry", label: "Entry", Icon: PenLine },
-  { href: "/history", label: "History", Icon: ScrollText },
-  { href: "/summary", label: "Summary", Icon: BarChart3 },
-  { href: "/quality", label: "Quality", Icon: ClipboardCheck },
+  { href: "/history", label: "Ledgers", Icon: ScrollText },
+  { href: "/recovery", label: "Recovery", Icon: Banknote },
 ];
 
 const SignOutContext = createContext<() => void>(() => {});
@@ -41,6 +39,8 @@ export function Shell({ children }: { children: ReactNode }) {
     return pathname === href || pathname.startsWith(`${href}/`);
   }
 
+  const contentWidth = pathname === "/entry" || pathname === "/recovery" || pathname === "/history" ? "max-w-[900px]" : "max-w-[600px]";
+
   return (
     <SignOutContext.Provider value={() => setConfirmSignOut(true)}>
       <div className="flex min-h-dvh flex-col md:flex-row">
@@ -64,7 +64,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
         {/* Page content */}
         <main className="flex-1 md:h-dvh md:overflow-y-auto">
-          <div className="mx-auto w-full max-w-[600px] px-5 pb-28 pt-5 md:pb-10">{children}</div>
+          <div className={`mx-auto w-full ${contentWidth} px-5 pb-28 pt-5 md:pb-10`}>{children}</div>
         </main>
 
         {/* Mobile bottom navigation */}

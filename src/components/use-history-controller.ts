@@ -132,12 +132,15 @@ export function useHistoryController(initial?: Partial<HistoryFilter>): HistoryC
 
   const setPreset = useCallback(
     (preset: DatePreset) => {
-      setFilter((prev) => ({
-        ...prev,
+      const current = filterRef.current;
+      const next = {
+        ...current,
         preset,
-        customStartKey: preset === "custom" ? prev.customStartKey : undefined,
-        customEndKey: preset === "custom" ? prev.customEndKey : undefined,
-      }));
+        customStartKey: preset === "custom" ? current.customStartKey : undefined,
+        customEndKey: preset === "custom" ? current.customEndKey : undefined,
+      };
+      filterRef.current = next;
+      setFilter(next);
       void refresh();
     },
     [refresh],
@@ -145,12 +148,14 @@ export function useHistoryController(initial?: Partial<HistoryFilter>): HistoryC
 
   const setCustomRange = useCallback(
     (startKey: string, endKey: string) => {
-      setFilter((prev) => ({
-        ...prev,
+      const next: HistoryFilter = {
+        ...filterRef.current,
         preset: "custom",
         customStartKey: startKey,
         customEndKey: endKey,
-      }));
+      };
+      filterRef.current = next;
+      setFilter(next);
       void refresh();
     },
     [refresh],
@@ -158,7 +163,9 @@ export function useHistoryController(initial?: Partial<HistoryFilter>): HistoryC
 
   const setPartyId = useCallback(
     (partyId: string | null) => {
-      setFilter((prev) => ({ ...prev, partyId }));
+      const next = { ...filterRef.current, partyId };
+      filterRef.current = next;
+      setFilter(next);
       void refresh();
     },
     [refresh],
@@ -166,13 +173,15 @@ export function useHistoryController(initial?: Partial<HistoryFilter>): HistoryC
 
   const showParty = useCallback(
     (partyId: string, preset: DatePreset, startKey?: string, endKey?: string) => {
-      setFilter({
+      const next: HistoryFilter = {
         preset,
         customStartKey: startKey,
         customEndKey: endKey,
         partyId,
         search: "",
-      });
+      };
+      filterRef.current = next;
+      setFilter(next);
       void refresh();
     },
     [refresh],
@@ -180,7 +189,9 @@ export function useHistoryController(initial?: Partial<HistoryFilter>): HistoryC
 
   const setSearch = useCallback(
     (search: string) => {
-      setFilter((prev) => ({ ...prev, search }));
+      const next = { ...filterRef.current, search };
+      filterRef.current = next;
+      setFilter(next);
       if (debounce.current) clearTimeout(debounce.current);
       debounce.current = setTimeout(() => {
         void refresh();

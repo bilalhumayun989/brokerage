@@ -8,7 +8,7 @@ import {
   parseValidBags,
   parseValidRate,
 } from "@/lib/validators";
-import { formatEntryDate } from "@/lib/date";
+import { formatShortDate } from "@/lib/date";
 import type { BrokeryEntry, Party } from "@/lib/types";
 import { PartySelect } from "./party-select";
 import { Modal, ModalHeader, SmallFilledButton, TextButton, TextInput } from "./ui";
@@ -44,12 +44,14 @@ export function EntryDetailsModal({
   return (
     <Modal open onClose={onClose}>
       <ModalHeader title={title} onClose={onClose} />
-      <p className="text-xs text-black/54">{formatEntryDate(new Date(entry.createdAt))}</p>
+      <p className="text-xs text-black/54">{formatShortDate(new Date(entry.createdAt))}</p>
 
       <div className="mt-5">
+        {entry.buyer.trim() !== "" && <DetailRow label="Buyer" value={entry.buyer} />}
         <DetailRow label="Bags" value={String(entry.bags)} />
         <DetailRow label="Rate per bag" value={formatRupees(entry.ratePaise)} />
         <DetailRow label="Commission per bag" value={formatRupees(entry.commissionPerBagPaise)} />
+        {entry.qualityName && <DetailRow label="Quality" value={entry.qualityName} />}
         <div className="my-3 h-px bg-black/8" />
         <DetailRow label="Total amount" value={formatRupees(entry.totalAmountPaise)} emphasized />
         <DetailRow label="Total brokery" value={formatRupees(entry.totalBrokeryPaise)} emphasized />

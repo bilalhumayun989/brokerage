@@ -37,7 +37,7 @@ interface AppStateValue {
   entriesRevision: number;
   findById: (id: string | null) => Party | null;
   refresh: () => Promise<void>;
-  addParty: (name: string, commissionPerBagPaise: bigint) => Promise<void>;
+  addParty: (name: string, commissionPerBagPaise: bigint) => Promise<Party>;
   updateParty: (id: string, name: string, commissionPerBagPaise: bigint) => Promise<void>;
   saveQualityNote: (id: string, note: string) => Promise<void>;
   archiveParty: (id: string) => Promise<void>;
@@ -113,6 +113,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         setParties((prev) => [...prev, created].sort(byName));
         setHasLoaded(true);
         setStoreError(null);
+        return created;
       },
       updateParty: async (id, name, commissionPerBagPaise) => {
         const saved = await partiesRepo.updateParty(id, name, commissionPerBagPaise);

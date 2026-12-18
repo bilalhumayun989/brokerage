@@ -4,11 +4,21 @@ export async function records(
   owner: string,
   b: Record<string, string | number | null>,
 ) {
-  const { action, id, name, commission, note, bags, rate, partyId } = b;
+  const { action, id, name, commission, note, bags, rate, partyId, buyer, qualityId, createdAt, amount, paidAt } = b;
   const party = db`owner_id=${owner} and id=${id ?? null}`;
   const active = db`${party} and deleted_at is null`;
   const label = String(name ?? "").trim();
   switch (action) {
+    case "qualities":
+      return db`select id,name from qualities where owner_id=${owner} order by lower(name),name`;
+    case "addQuality": {
+      const qualityName = String(name ?? "").trim();
+      if (!qualityName || qualityName.length > 80) return undefined;
+      const inserted = await db`insert into qualities(owner_id,name) values(${owner},${qualityName})
+ on conflict do nothing returning id,name`;
+      if (inserted.length) return inserted[0];
+      return (await db`select id,name from qualities where owner_id=${owner} and lower(name)=lower(${qualityName})`)[0];
+    }
     case "allParties":
       return db`select * from parties where owner_id=${owner} order by name`;
     case "active":
@@ -47,14 +57,18 @@ export async function records(
         await db`update entries set deleted_at=now(),updated_at=now() where ${active} returning id`
       )[0];
     case "create":
-      await db`insert into entries(owner_id,id,party_id,bags,rate,commission_per_bag)
- select owner_id,${id},id,${bags},${rate},commission_per_bag from parties where owner_id=${owner} and id=${partyId} and deleted_at is null on conflict do nothing`;
+      await db`insert into entries(owner_id,id,party_id,bags,rate,commission_per_bag,buyer,quality_id,created_at)
+ select p.owner_id,${id},p.id,${bags},${rate},coalesce(${commission ?? null}::numeric,p.commission_per_bag),
+ ${String(buyer ?? "").trim()},${qualityId ?? null}::uuid,coalesce(${createdAt ?? null}::timestamptz,now())
+ from parties p left join qualities q on q.owner_id=p.owner_id and q.id=${qualityId ?? null}::uuid
+ where p.owner_id=${owner} and p.id=${partyId} and p.deleted_at is null
+ and (${qualityId ?? null}::uuid is null or q.id is not null) on conflict do nothing`;
       return (await db`select id from entries where ${active}`)[0];
     case "update":
       return db.begin(async (tx) => {
         const rows =
           await tx`update entries e set party_id=p.id,bags=${bags},rate=${rate},updated_at=now(),
- commission_per_bag=case when p.id=e.party_id then e.commission_per_bag else p.commission_per_bag end
+ commission_per_bag=e.commission_per_bag
  from parties p where e.owner_id=${owner} and e.id=${id} and e.deleted_at is null and p.owner_id=e.owner_id and p.id=${partyId} and (p.deleted_at is null or p.id=e.party_id) returning e.id`;
         if (rows.length)
           return (
@@ -85,5 +99,34 @@ export async function records(
       return db`select count(*) total_count,${totals} from active_entries_view where ${filter}`;
     case "group":
       return db`select party_id,party_name,party_deleted,count(*) entry_count,${totals} from active_entries_view where ${filter} group by party_id,party_name,party_deleted order by party_name`;
+    case "recoverySummary":
+      return db`select p.id party_id,p.name party_name,p.deleted_at is not null party_deleted,
+ coalesce(e.total_amount,0) total_amount,coalesce(r.total_paid,0) total_paid,
+ coalesce(e.total_amount,0)-coalesce(r.total_paid,0) balance
+ from parties p
+ left join (select party_id,sum(total_amount) total_amount from active_entries_view where owner_id=${owner} group by party_id) e on e.party_id=p.id
+ left join (select party_id,sum(amount) total_paid from recoveries where owner_id=${owner} group by party_id) r on r.party_id=p.id
+ where p.owner_id=${owner} order by lower(p.name),p.name`;
+    case "recoveryHistory":
+      return db`select id,party_id,amount,paid_at from recoveries where owner_id=${owner} and party_id=${partyId}
+ order by paid_at desc,id desc limit 200`;
+    case "addRecovery": {
+      if (!/^\d+(?:\.\d{1,2})?$/.test(String(amount ?? ""))) return undefined;
+      return db.begin(async (tx) => {
+        const [selectedParty] = await tx`select id from parties
+ where owner_id=${owner} and id=${partyId} for update`;
+        if (!selectedParty) return undefined;
+        const [recovery] = await tx`with totals as (
+ select
+  coalesce((select sum(total_amount) from active_entries_view where owner_id=${owner} and party_id=${partyId}),0) total,
+  coalesce((select sum(amount) from recoveries where owner_id=${owner} and party_id=${partyId}),0) paid
+ )
+ insert into recoveries(owner_id,party_id,amount,paid_at)
+ select ${owner},${partyId},${amount}::numeric,coalesce(${paidAt ?? null}::timestamptz,now())
+ from totals where ${amount}::numeric>0 and ${amount}::numeric<=total-paid
+ returning id,party_id,amount,paid_at`;
+        return recovery;
+      });
+    }
   }
 }

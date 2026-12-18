@@ -1,6 +1,6 @@
 "use client";
 
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, Ref } from "react";
 import { useEffect } from "react";
 import { X } from "lucide-react";
 import { ProfileMenu } from "./profile-menu";
@@ -28,9 +28,9 @@ export function Field({
   );
 }
 
-export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
-  const { className = "", ...rest } = props;
-  return <input {...rest} className={`${inputClass} ${className}`} />;
+export function TextInput(props: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) {
+  const { className = "", ref, ...rest } = props;
+  return <input {...rest} ref={ref} className={`${inputClass} ${className}`} />;
 }
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
