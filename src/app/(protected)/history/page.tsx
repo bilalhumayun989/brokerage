@@ -217,6 +217,12 @@ function HistoryContent() {
     <div>
       <PageHeader title="Ledgers" onSignOut={signOut} />
 
+      {filter.partyId !== null && (
+        <button type="button" onClick={() => controller.setPartyId(null)} aria-label="Back to Ledgers" className="mt-3 inline-flex h-11 items-center gap-2 rounded-xl border border-primary bg-white px-4 text-sm font-bold text-primary shadow-sm transition hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2">
+          <ArrowLeft size={20} strokeWidth={2.75} /> Back to Ledgers
+        </button>
+      )}
+
       <div className="mt-4">
         <div className="flex flex-wrap gap-2">
           {DATE_PRESETS.map(({ id, label }) => {
@@ -274,7 +280,6 @@ function HistoryContent() {
       ) : (
       <>
       <div className="mt-4 rounded-2xl bg-primary p-4 text-white shadow-sm sm:p-5">
-        <button type="button" onClick={() => controller.setPartyId(null)} className="mb-4 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-medium text-white/80 hover:bg-white/10 hover:text-white"><ArrowLeft size={16} /> All parties</button>
         <h2 className="text-xl font-bold">{selectedParty?.name ?? items[0]?.partyName ?? "Party"} ledger</h2>
         <p className="mt-1 text-sm text-white/75">Transactions, quality, bags, and payments in one place.</p>
       </div>

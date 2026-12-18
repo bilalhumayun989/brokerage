@@ -62,13 +62,13 @@ export default function EntryPage() {
   }, [showToast]);
 
   const partyMatches = useMemo(() => {
-    const query = partyName.trim().toLowerCase();
+    const query = partyDropdownOpen && selectedPartyId ? "" : partyName.trim().toLowerCase();
     return (query ? state.parties.filter((item) => item.name.toLowerCase().includes(query)) : state.parties).slice(0, 6);
-  }, [partyName, state.parties]);
+  }, [partyDropdownOpen, partyName, selectedPartyId, state.parties]);
   const qualityMatches = useMemo(() => {
-    const query = qualityName.trim().toLowerCase();
+    const query = qualityDropdownOpen && selectedQualityId ? "" : qualityName.trim().toLowerCase();
     return (query ? qualities.filter((item) => item.name.toLowerCase().includes(query)) : qualities).slice(0, 6);
-  }, [qualityName, qualities]);
+  }, [qualityDropdownOpen, qualityName, qualities, selectedQualityId]);
 
   const party = state.findById(selectedPartyId);
   const commissionPaise = parseValidCommission(commission) ?? 0n;
@@ -228,6 +228,7 @@ export default function EntryPage() {
               placeholder="Type or choose a party"
               className="!py-2.5 text-sm"
               onFocus={() => setPartyDropdownOpen(true)}
+              onBlur={() => window.setTimeout(() => setPartyDropdownOpen(false), 0)}
               onKeyDown={(event) => {
                 if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Escape" || (event.key === "Enter" && partyActiveIndex >= 0)) {
                   handleDropdownKeys(event, partyMatches, partyActiveIndex, setPartyActiveIndex, (item) => selectParty(item.id), () => void createParty(), Boolean(partyName.trim() && !exactPartyExists));
@@ -245,7 +246,7 @@ export default function EntryPage() {
                 setPartyActiveIndex(-1);
               }}
             />
-            {partyDropdownOpen && !selectedPartyId && (
+            {partyDropdownOpen && (
               <div className="absolute inset-x-0 top-full z-20 mt-1 max-h-64 overflow-y-auto rounded-xl border border-black/10 bg-white shadow-lg">
                 {partyMatches.map((item, index) => (
                   <button key={item.id} type="button" tabIndex={-1} onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => setPartyActiveIndex(index)} onClick={() => selectParty(item.id)} className={`block w-full px-3 py-2 text-left text-sm ${partyActiveIndex === index ? "bg-primary-soft" : "hover:bg-primary-soft"}`}>
@@ -274,6 +275,7 @@ export default function EntryPage() {
                 placeholder={loadingQualities ? "Loading…" : "Type or choose a quality"}
                 className="!py-2.5 text-sm"
                 onFocus={() => setQualityDropdownOpen(true)}
+                onBlur={() => window.setTimeout(() => setQualityDropdownOpen(false), 0)}
                 onKeyDown={(event) => {
                   if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Escape" || (event.key === "Enter" && qualityActiveIndex >= 0)) {
                     handleDropdownKeys(event, qualityMatches, qualityActiveIndex, setQualityActiveIndex, selectQuality, () => void createQuality(), Boolean(qualityName.trim() && !exactQualityExists));
@@ -290,7 +292,7 @@ export default function EntryPage() {
                   setQualityActiveIndex(-1);
                 }}
               />
-              {qualityDropdownOpen && !selectedQualityId && (
+              {qualityDropdownOpen && (
                 <div className="absolute inset-x-0 top-full z-20 mt-1 max-h-64 overflow-y-auto rounded-xl border border-black/10 bg-white shadow-lg">
                   {qualityMatches.map((item, index) => (
                     <button key={item.id} type="button" tabIndex={-1} onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => setQualityActiveIndex(index)} onClick={() => selectQuality(item)} className={`block w-full px-3 py-2 text-left text-sm ${qualityActiveIndex === index ? "bg-primary-soft" : "hover:bg-primary-soft"}`}>

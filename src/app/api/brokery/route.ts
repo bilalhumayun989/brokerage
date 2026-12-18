@@ -357,6 +357,11 @@ export async function POST(req: NextRequest) {
       return fail("This email or party name is already in use.");
     if (code?.startsWith("22") || code?.startsWith("23"))
       return fail("Invalid record details.");
+    if (code === "42P01" || code === "42703")
+      return fail(
+        "The database schema is out of date. Run npm run db:init against the production DATABASE_URL, then retry.",
+        503,
+      );
     console.error("Brokery request failed", code);
     return fail(
       "Request failed. Check the database and server configuration.",
