@@ -4,6 +4,7 @@ import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, Ref } from "
 import { useEffect } from "react";
 import { X } from "lucide-react";
 import { ProfileMenu } from "./profile-menu";
+import { useLanguage } from "./language";
 
 export const inputClass =
   "w-full rounded-xl border border-black/15 bg-white px-3.5 py-3 text-[15px] text-black/87 outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:opacity-60";
@@ -162,9 +163,10 @@ export function StatBox({
 }
 
 export function PageHeader({ title, onSignOut }: { title: string; onSignOut?: () => void }) {
+  const { t } = useLanguage();
   return (
     <div className="flex items-center gap-2">
-      <h1 className="flex-1 truncate text-2xl font-bold text-black/87">{title}</h1>
+      <h1 className="flex-1 truncate text-2xl font-bold text-black/87">{t(title)}</h1>
       <ProfileMenu onSignOut={onSignOut} />
     </div>
   );

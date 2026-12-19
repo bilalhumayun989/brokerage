@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS entries (
  commission_per_bag numeric(10,2) NOT NULL,
  buyer text NOT NULL DEFAULT '', quality_id uuid,
  CONSTRAINT entries_owner_quality_fkey FOREIGN KEY(owner_id,quality_id) REFERENCES qualities(owner_id,id),
- quality_note text, created_at timestamptz(3) DEFAULT now(),
+ quality_note text, remarks text NOT NULL DEFAULT '', created_at timestamptz(3) DEFAULT now(),
  updated_at timestamptz(3) DEFAULT now(), deleted_at timestamptz
 );
 CREATE INDEX IF NOT EXISTS history_page ON entries(owner_id,created_at DESC,id DESC) WHERE deleted_at IS NULL;
@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS recoveries (
 CREATE INDEX IF NOT EXISTS recovery_party_date ON recoveries(owner_id,party_id,paid_at DESC);
 ALTER TABLE entries ADD COLUMN IF NOT EXISTS buyer text NOT NULL DEFAULT '';
 ALTER TABLE entries ADD COLUMN IF NOT EXISTS quality_id uuid;
+ALTER TABLE entries ADD COLUMN IF NOT EXISTS remarks text NOT NULL DEFAULT '';
 DO $$
 BEGIN
  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='entries_owner_quality_fkey') THEN
@@ -66,7 +67,7 @@ END $$;
 DROP VIEW IF EXISTS active_entries_view;
 CREATE VIEW active_entries_view AS
  SELECT e.owner_id,e.id,e.party_id,e.bags,e.rate,e.commission_per_bag,
- e.quality_note,e.created_at,e.updated_at,e.deleted_at,
+ e.quality_note,e.remarks,e.created_at,e.updated_at,e.deleted_at,
  p.name party_name, p.deleted_at IS NOT NULL party_deleted,
  p.quality_note party_quality_note, e.bags*e.rate total_amount,
  e.bags*e.commission_per_bag total_brokery,

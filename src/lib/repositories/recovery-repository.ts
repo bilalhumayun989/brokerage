@@ -10,7 +10,7 @@ export async function fetchRecoveries(): Promise<RecoverySummary[]> {
     partyId: String(row.party_id),
     partyName: String(row.party_name ?? "-"),
     partyDeleted: Boolean(row.party_deleted),
-    totalAmountPaise: parseDatabasePaise(row.total_amount),
+    totalBrokeryPaise: parseDatabasePaise(row.total_brokery),
     totalPaidPaise: parseDatabasePaise(row.total_paid),
     balancePaise: parseDatabasePaise(row.balance),
   }));

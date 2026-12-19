@@ -20,6 +20,7 @@ export interface BrokeryEntry {
   createdAt: string; // ISO
   updatedAt: string; // ISO
   qualityNote: string | null;
+  remarks: string;
   partyQualityNote: string | null;
   buyer: string;
   qualityName: string | null;
@@ -34,7 +35,7 @@ export interface RecoverySummary {
   partyId: string;
   partyName: string;
   partyDeleted: boolean;
-  totalAmountPaise: bigint;
+  totalBrokeryPaise: bigint;
   totalPaidPaise: bigint;
   balancePaise: bigint;
 }

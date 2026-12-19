@@ -17,6 +17,7 @@ import type { Quality } from "@/lib/types";
 import { userMessage, useAppState, useToast } from "@/components/app-state";
 import { useSignOut } from "@/components/shell";
 import { Card, FilledButton, inputClass, PageHeader, TextInput } from "@/components/ui";
+import { useLanguage } from "@/components/language";
 
 function newUuid(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
@@ -27,6 +28,7 @@ export default function EntryPage() {
   const state = useAppState();
   const { showToast } = useToast();
   const signOut = useSignOut();
+  const { t } = useLanguage();
   const [partyName, setPartyName] = useState("");
   const [selectedPartyId, setSelectedPartyId] = useState<string | null>(null);
   const [bags, setBags] = useState("");
@@ -35,6 +37,7 @@ export default function EntryPage() {
   const [buyer, setBuyer] = useState("");
   const [entryDate, setEntryDate] = useState(todayKey());
   const [qualityName, setQualityName] = useState("");
+  const [remarks, setRemarks] = useState("");
   const [selectedQualityId, setSelectedQualityId] = useState<string | null>(null);
   const [qualities, setQualities] = useState<Quality[]>([]);
   const [loadingQualities, setLoadingQualities] = useState(true);
@@ -74,7 +77,6 @@ export default function EntryPage() {
   const commissionPaise = parseValidCommission(commission) ?? 0n;
   const liveBags = parseValidBags(bags) ?? 0;
   const liveRatePaise = parseValidRate(rate) ?? 0n;
-  const totalAmount = multiplyBags(liveBags, liveRatePaise);
   const totalBrokery = multiplyBags(liveBags, commissionPaise);
   const exactPartyExists = state.parties.some((item) => item.name.toLowerCase() === partyName.trim().toLowerCase());
   const exactQualityExists = qualities.some((item) => item.name.toLowerCase() === qualityName.trim().toLowerCase());
@@ -187,11 +189,13 @@ export default function EntryPage() {
         buyer: buyer.trim(),
         qualityId: selectedQualityId,
         createdAt: new Date(`${entryDate}T12:00:00`).toISOString(),
+        remarks: remarks.trim(),
       });
       pendingIdRef.current = newUuid();
       setBags("");
       setRate("");
       setBuyer("");
+      setRemarks("");
       setQualityName("");
       setSelectedQualityId(null);
       setEntryDate(todayKey());
@@ -210,15 +214,15 @@ export default function EntryPage() {
       <Card className="mt-4 p-4 sm:p-5">
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="flex items-center justify-between gap-3 lg:col-span-2">
-            <span className="text-sm font-semibold text-black/75">Sale details</span>
+            <span className="text-sm font-semibold text-black/75">{t("Sale details")}</span>
             <label className="flex items-center gap-2 text-sm font-semibold text-black/75">
-              Date
+              {t("Date")}
               <TextInput ref={dateRef} type="date" value={entryDate} disabled={saving} className="max-w-[160px] !py-2 text-sm" onChange={(event) => setEntryDate(event.target.value)} onKeyDown={(event) => advanceOnEnter(event, () => partyRef.current?.focus())} />
             </label>
           </div>
 
           <div className="relative lg:col-span-2">
-            <label htmlFor="party-name" className="mb-1.5 block text-sm font-bold text-black/80">Party</label>
+            <label htmlFor="party-name" className="mb-1.5 block text-sm font-bold text-black/80">{t("Party")}</label>
             <TextInput
               ref={partyRef}
               id="party-name"
@@ -261,11 +265,11 @@ export default function EntryPage() {
           </div>
 
           <label className="block">
-            <span className="mb-1.5 block text-sm font-bold text-black/80">Buyer</span>
+            <span className="mb-1.5 block text-sm font-bold text-black/80">{t("Buyer")}</span>
             <TextInput ref={buyerRef} value={buyer} maxLength={100} disabled={saving} placeholder="Buyer name" className="!py-2.5 text-sm" onChange={(event) => setBuyer(event.target.value)} onKeyDown={(event) => advanceOnEnter(event, () => { qualityRef.current?.focus(); setQualityDropdownOpen(true); })} />
           </label>
           <div className="relative">
-              <label htmlFor="quality-name" className="mb-1.5 block text-sm font-bold text-black/80">Quality <span className="text-danger">*</span></label>
+              <label htmlFor="quality-name" className="mb-1.5 block text-sm font-bold text-black/80">{t("Quality")} <span className="text-danger">*</span></label>
               <TextInput
                 ref={qualityRef}
                 id="quality-name"
@@ -307,35 +311,35 @@ export default function EntryPage() {
 
           <div className="grid grid-cols-2 gap-3 lg:col-span-2 lg:grid-cols-3">
             <label className="block">
-              <span className="mb-1.5 block text-sm font-bold text-black/80">Bags</span>
+              <span className="mb-1.5 block text-sm font-bold text-black/80">{t("Bags")}</span>
               <TextInput ref={bagsRef} inputMode="numeric" value={bags} disabled={saving} placeholder="0" className="!py-2.5 text-sm" onChange={(event) => setBags(filterDigitsInput(event.target.value, 7))} onKeyDown={(event) => advanceOnEnter(event, () => rateRef.current?.focus())} />
             </label>
             <label className="block">
-              <span className="mb-1.5 block text-sm font-bold text-black/80">Price / bag</span>
+              <span className="mb-1.5 block text-sm font-bold text-black/80">{t("Price / bag")}</span>
               <TextInput ref={rateRef} inputMode="decimal" value={rate} disabled={saving} placeholder="0.00" className="!py-2.5 text-sm" onChange={(event) => setRate(filterDecimalInput(event.target.value, { decimalRange: 2, maxIntegerDigits: 9 }))} onKeyDown={(event) => advanceOnEnter(event, () => commissionRef.current?.focus())} />
             </label>
             <label className="col-span-2 block lg:col-span-1">
-              <span className="mb-1.5 block text-sm font-bold text-black/80">Brokerage / bag</span>
+              <span className="mb-1.5 block text-sm font-bold text-black/80">{t("Brokerage / bag")}</span>
               <TextInput ref={commissionRef} inputMode="decimal" value={commission} disabled={saving} className="!py-2.5 text-sm" onChange={(event) => setCommission(filterDecimalInput(event.target.value, { decimalRange: 2, maxIntegerDigits: 7 }))} onKeyDown={(event) => advanceOnEnter(event, () => void save())} />
               <span className="mt-1 block text-[11px] text-black/45">Default Rs 50</span>
             </label>
           </div>
+          <label className="block lg:col-span-2">
+            <span className="mb-1.5 block text-sm font-bold text-black/80">{t("Remarks / note")}</span>
+            <textarea value={remarks} disabled={saving} maxLength={500} rows={2} placeholder="Add a note for this entry (optional)" className="w-full resize-y rounded-xl border border-black/15 bg-white px-3.5 py-3 text-sm text-black/87 outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:opacity-60" onChange={(event) => setRemarks(event.target.value)} />
+          </label>
         </div>
       </Card>
 
-      <Card className="mt-3 grid grid-cols-2 divide-x divide-black/8 p-3">
-        <div className="pr-3">
-          <span className="block text-xs text-black/55">Total amount</span>
-          <strong className="mt-0.5 block text-base">{formatRupees(totalAmount)}</strong>
-        </div>
-        <div className="pl-3">
-          <span className="block text-xs text-black/55">Total brokery</span>
+      <Card className="mt-3 p-3">
+        <div>
+          <span className="block text-xs text-black/55">{t("Total brokery")}</span>
           <strong className="mt-0.5 block text-base text-primary">{formatRupees(totalBrokery)}</strong>
         </div>
       </Card>
       <div className="mt-3">
         <FilledButton className="h-12" disabled={saving || addingParty} onClick={() => void save()}>
-          {saving ? "Saving..." : "Save entry"}
+          {saving ? t("Saving…") : t("Save entry")}
         </FilledButton>
       </div>
     </div>

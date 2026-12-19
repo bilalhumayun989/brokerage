@@ -4,7 +4,7 @@ export async function records(
   owner: string,
   b: Record<string, string | number | null>,
 ) {
-  const { action, id, name, commission, note, bags, rate, partyId, buyer, qualityId, createdAt, amount, paidAt } = b;
+  const { action, id, name, commission, note, bags, rate, partyId, buyer, qualityId, createdAt, remarks, amount, paidAt } = b;
   const party = db`owner_id=${owner} and id=${id ?? null}`;
   const active = db`${party} and deleted_at is null`;
   const label = String(name ?? "").trim();
@@ -57,9 +57,9 @@ export async function records(
         await db`update entries set deleted_at=now(),updated_at=now() where ${active} returning id`
       )[0];
     case "create":
-      await db`insert into entries(owner_id,id,party_id,bags,rate,commission_per_bag,buyer,quality_id,created_at)
+      await db`insert into entries(owner_id,id,party_id,bags,rate,commission_per_bag,buyer,quality_id,created_at,remarks)
  select p.owner_id,${id},p.id,${bags},${rate},coalesce(${commission ?? null}::numeric,p.commission_per_bag),
- ${String(buyer ?? "").trim()},${qualityId ?? null}::uuid,coalesce(${createdAt ?? null}::timestamptz,now())
+ ${String(buyer ?? "").trim()},${qualityId ?? null}::uuid,coalesce(${createdAt ?? null}::timestamptz,now()),${String(remarks ?? "").trim()}
  from parties p left join qualities q on q.owner_id=p.owner_id and q.id=${qualityId ?? null}::uuid
  where p.owner_id=${owner} and p.id=${partyId} and p.deleted_at is null
  and (${qualityId ?? null}::uuid is null or q.id is not null) on conflict do nothing`;
@@ -101,15 +101,15 @@ export async function records(
       return db`select party_id,party_name,party_deleted,count(*) entry_count,${totals} from active_entries_view where ${filter} group by party_id,party_name,party_deleted order by party_name`;
     case "recoverySummary":
       return db`select p.id party_id,p.name party_name,p.deleted_at is not null party_deleted,
- coalesce(e.total_amount,0) total_amount,coalesce(r.total_paid,0) total_paid,
- coalesce(e.total_amount,0)-coalesce(r.total_paid,0) balance
+ coalesce(e.total_brokery,0) total_brokery,coalesce(r.total_paid,0) total_paid,
+ coalesce(e.total_brokery,0)-coalesce(r.total_paid,0) balance
  from parties p
- left join (select party_id,sum(total_amount) total_amount from active_entries_view where owner_id=${owner} group by party_id) e on e.party_id=p.id
+ left join (select party_id,sum(total_brokery) total_brokery from active_entries_view where owner_id=${owner} group by party_id) e on e.party_id=p.id
  left join (select party_id,sum(amount) total_paid from recoveries where owner_id=${owner} group by party_id) r on r.party_id=p.id
  where p.owner_id=${owner} order by lower(p.name),p.name`;
     case "recoveryHistory":
       return db`select id,party_id,amount,paid_at from recoveries where owner_id=${owner} and party_id=${partyId}
- order by paid_at desc,id desc limit 200`;
+ order by paid_at desc,id desc limit 10000`;
     case "addRecovery": {
       if (!/^\d+(?:\.\d{1,2})?$/.test(String(amount ?? ""))) return undefined;
       return db.begin(async (tx) => {
@@ -118,7 +118,7 @@ export async function records(
         if (!selectedParty) return undefined;
         const [recovery] = await tx`with totals as (
  select
-  coalesce((select sum(total_amount) from active_entries_view where owner_id=${owner} and party_id=${partyId}),0) total,
+  coalesce((select sum(total_brokery) from active_entries_view where owner_id=${owner} and party_id=${partyId}),0) total,
   coalesce((select sum(amount) from recoveries where owner_id=${owner} and party_id=${partyId}),0) paid
  )
  insert into recoveries(owner_id,party_id,amount,paid_at)

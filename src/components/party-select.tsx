@@ -5,6 +5,7 @@ import { Check, ChevronDown, Search, X } from "lucide-react";
 import { formatRupees } from "@/lib/money";
 import type { Party } from "@/lib/types";
 import { inputClass, Modal, ModalHeader, Spinner } from "./ui";
+import { useLanguage } from "./language";
 
 export interface PartySelectProps {
   parties: Party[];
@@ -31,6 +32,7 @@ export function PartySelect({
   archivedSelectedLabel = null,
   showCommissionSubtitle = true,
 }: PartySelectProps) {
+  const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
 
@@ -64,7 +66,7 @@ export function PartySelect({
         className={`${inputClass} flex items-center justify-between gap-2 text-left disabled:cursor-not-allowed`}
       >
         <span className={`truncate ${displayText === null ? "text-black/40" : "text-black/87"}`}>
-          {displayText ?? (parties.length === 0 ? emptyHint : hint)}
+          {displayText === null ? t(parties.length === 0 ? emptyHint : hint) : t(displayText)}
         </span>
         <span className="flex shrink-0 items-center">
           {allowAllOption && selectedPartyId !== null && (
@@ -88,14 +90,14 @@ export function PartySelect({
       )}
 
       <Modal open={open} onClose={() => setOpen(false)}>
-        <ModalHeader title="Select party" onClose={() => setOpen(false)} />
+        <ModalHeader title={t("Select party")} onClose={() => setOpen(false)} />
         <div className="relative">
           <Search size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-black/40" />
           <input
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search party name"
+            placeholder={t("Search party name")}
             className={`${inputClass} pl-10`}
           />
         </div>
@@ -109,12 +111,12 @@ export function PartySelect({
               }}
               className="flex w-full items-center justify-between rounded-xl px-3 py-3 text-left font-semibold hover:bg-primary-soft"
             >
-              <span>{allOptionLabel}</span>
+              <span>{t(allOptionLabel)}</span>
               {selectedPartyId === null && <Check size={20} className="text-primary" />}
             </button>
           )}
           {filtered.length === 0 && !allowAllOption && (
-            <p className="py-8 text-center text-black/50">No matching parties</p>
+            <p className="py-8 text-center text-black/50">{t("No matching parties")}</p>
           )}
           {filtered.map((p) => (
             <button

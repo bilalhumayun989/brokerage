@@ -18,6 +18,10 @@ import { EditEntryModal, EntryDetailsModal } from "@/components/entry-modals";
 import { useSignOut } from "@/components/shell";
 import { useHistoryController } from "@/components/use-history-controller";
 import { fetchHistoryPage, type Cursor } from "@/lib/repositories/entries-repository";
+import { useLanguage } from "@/components/language";
+import { fetchRecoveryHistory } from "@/lib/repositories/recovery-repository";
+import { resolveUtcRange } from "@/lib/history-filter";
+import type { RecoveryRecord } from "@/lib/types";
 import {
   Card,
   ChoiceChip,
@@ -33,6 +37,7 @@ function HistoryContent() {
   const state = useAppState();
   const { showToast } = useToast();
   const signOut = useSignOut();
+  const { t } = useLanguage();
 
   const initialFilter = useMemo(() => {
     const party = searchParams.get("party");
@@ -114,6 +119,7 @@ function HistoryContent() {
       { label: "Total amount (Rs)", value: (entry) => (Number(entry.totalAmountPaise) / 100).toFixed(2) },
       { label: "Brokery (Rs)", value: (entry) => (Number(entry.totalBrokeryPaise) / 100).toFixed(2) },
       { label: "Quality note", value: (entry) => entry.qualityNote ?? "" },
+      { label: "Remarks", value: (entry) => entry.remarks },
     ];
     const escapeCsv = (value: string) => `"${value.replace(/"/g, '""')}"`;
     const csv = [columns.map(({ label }) => escapeCsv(label)).join(","), ...entries.map((entry) => columns.map(({ value }) => escapeCsv(value(entry))).join(","))].join("\r\n");
@@ -126,39 +132,106 @@ function HistoryContent() {
     URL.revokeObjectURL(url);
   }
 
-  function exportPdf(entries: BrokeryEntry[], fileName: string) {
-    if (entries.length === 0) {
+  function exportPdf(entries: BrokeryEntry[], recoveries: RecoveryRecord[], openingBalance: bigint, fileName: string) {
+    if (entries.length === 0 && recoveries.length === 0) {
       showToast("No records to export");
       return;
     }
-    const ascii = (value: string) => value.normalize("NFKD").replace(/[^\x20-\x7E]/g, "?");
-    const pdfText = (value: string) => ascii(value).replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
-    const lines = [
-      "Brokery Ledger Report",
-      `Generated: ${new Date().toLocaleString()}`,
-      "",
-      "Date | Party | Buyer | Quality | Bags | Rate (Rs) | Total (Rs) | Brokery (Rs)",
-      "-".repeat(108),
-      ...entries.map((entry) => [
-        new Date(entry.createdAt).toLocaleDateString(), entry.partyName, entry.buyer || "-", entry.qualityName || "-",
-        String(entry.bags), (Number(entry.ratePaise) / 100).toFixed(2),
-        (Number(entry.totalAmountPaise) / 100).toFixed(2), (Number(entry.totalBrokeryPaise) / 100).toFixed(2),
-      ].join(" | ")),
+    type StatementRow = { date: Date | null; ref: string; particulars: string; bags: string; rate: string; debit: bigint; credit: bigint };
+    const rows: StatementRow[] = [
+      ...entries.map((entry) => ({
+        date: new Date(entry.createdAt), ref: `D-${entry.id.slice(0, 8)}`,
+        particulars: `Brokerage: ${entry.qualityName || entry.buyer || entry.remarks || entry.partyName}`,
+        bags: String(entry.bags), rate: formatRupees(entry.commissionPerBagPaise),
+        debit: entry.totalBrokeryPaise, credit: 0n,
+      })),
+      ...recoveries.map((record) => ({
+        date: new Date(record.paidAt), ref: `R-${record.id.slice(0, 8)}`,
+        particulars: "Recovery received", bags: "", rate: "", debit: 0n, credit: record.amountPaise,
+      })),
+    ].sort((a, b) => a.date.getTime() - b.date.getTime() || a.ref.localeCompare(b.ref));
+    const totalDebit = rows.reduce((total, row) => total + row.debit, 0n);
+    const totalCredit = rows.reduce((total, row) => total + row.credit, 0n);
+    let balance = openingBalance;
+    const transactionRows = rows.map((row) => {
+      balance += row.debit - row.credit;
+      return { ...row, balance };
+    });
+    const runningRows = [
+      ...(openingBalance !== 0n ? [{ date: null, ref: "", particulars: "Opening balance", bags: "", rate: "", debit: 0n, credit: 0n, balance: openingBalance }] : []),
+      ...transactionRows,
     ];
-    const pages: string[][] = [];
-    for (let index = 0; index < lines.length; index += 42) pages.push(lines.slice(index, index + 42));
+
+    const ascii = (value: string) => value.normalize("NFKD").replace(/[^\x20-\x7E]/g, "?");
+    const escape = (value: string) => ascii(value).replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+    const text = (x: number, y: number, value: string, size = 8, bold = false, color = "0.15 0.18 0.18") => `BT ${color} rg /${bold ? "F2" : "F1"} ${size} Tf ${x} ${y} Td (${escape(value)}) Tj ET`;
+    const rect = (x: number, y: number, w: number, h: number, color: string) => `${color} rg ${x} ${y} ${w} ${h} re f`;
+    const lines: string[][] = [];
+    const pageSizes: number[] = [];
+    let offset = 0;
+    while (offset < runningRows.length || (runningRows.length === 0 && offset === 0)) {
+      const capacity = offset === 0 ? 19 : 27;
+      const pageRows = runningRows.slice(offset, offset + capacity);
+      pageSizes.push(pageRows.length);
+      const commands: string[] = [];
+      commands.push(rect(0, 515, 842, 80, "0.08 0.18 0.20"));
+      commands.push(text(32, 565, "BROKERY STATEMENT", 18, true, "1 1 1"));
+      commands.push(text(32, 544, selectedParty?.name ?? "All parties", 11, true, "1 1 1"));
+      commands.push(text(650, 560, `Generated ${new Date().toLocaleDateString()}`, 8, false, "1 1 1"));
+      let tableY = 477;
+      if (offset === 0) {
+        const stats = [
+          ["OPENING BALANCE", formatRupees(openingBalance)],
+          ["BROKERAGE (DEBIT)", formatRupees(totalDebit)],
+          ["RECOVERED (CREDIT)", formatRupees(totalCredit)],
+          ["CLOSING OUTSTANDING", formatRupees(balance)],
+        ];
+        stats.forEach(([label, value], index) => {
+          const x = 32 + index * 195;
+          commands.push(rect(x, 414, 184, 48, "0.95 0.96 0.94"));
+          commands.push(text(x + 10, 444, label, 7, true, "0.20 0.38 0.32"));
+          commands.push(text(x + 10, 425, value, 12, true));
+        });
+        tableY = 390;
+      }
+      commands.push(rect(32, tableY - 22, 778, 22, "0.12 0.39 0.31"));
+      const headers: [number, string][] = [[38,"Date"],[111,"Ref"],[195,"Particulars"],[495,"Bags"],[542,"Rate (Rs)"],[624,"Debit (Rs)"],[708,"Credit (Rs)"],[780,"Balance (Rs)"]];
+      headers.forEach(([x, value]) => commands.push(text(x, tableY - 14, value, 7, true, "1 1 1")));
+      let rowY = tableY - 39;
+      pageRows.forEach((row, index) => {
+        if (index % 2 === 0) commands.push(rect(32, rowY - 5, 778, 18, "0.97 0.97 0.95"));
+        const values: [number, string][] = [
+          [38,row.date?.toLocaleDateString() ?? ""], [111,row.ref], [195,row.particulars.slice(0, 46)], [495,row.bags], [542,row.rate],
+          [624,row.debit ? formatRupees(row.debit) : ""], [708,row.credit ? formatRupees(row.credit) : ""], [780,formatRupees(row.balance)],
+        ];
+        values.forEach(([x, value]) => commands.push(text(x, rowY, value, 7)));
+        rowY -= 18;
+      });
+      if (offset + pageRows.length >= runningRows.length) {
+        commands.push(rect(32, rowY - 9, 778, 1, "0.55 0.59 0.56"));
+        commands.push(text(195, rowY - 25, "TOTALS / CLOSING BALANCE", 8, true));
+        commands.push(text(624, rowY - 25, formatRupees(totalDebit), 8, true));
+        commands.push(text(708, rowY - 25, formatRupees(totalCredit), 8, true));
+        commands.push(text(780, rowY - 25, formatRupees(balance), 8, true));
+      }
+      commands.push(text(760, 18, `Page ${lines.length + 1}`, 7, false, "0.4 0.4 0.4"));
+      lines.push(commands);
+      offset += pageRows.length;
+      if (runningRows.length === 0 || offset >= runningRows.length) break;
+    }
 
     const objects: string[] = [];
-    const pageIds = pages.map((_, index) => 4 + index * 2);
+    const pageIds = lines.map((_, index) => 5 + index * 2);
     objects[1] = "<< /Type /Catalog /Pages 2 0 R >>";
-    objects[2] = `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pages.length} >>`;
-    objects[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>";
-    pages.forEach((pageLines, pageIndex) => {
-      const pageId = pageIds[pageIndex];
+    objects[2] = `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pageIds.length} >>`;
+    objects[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
+    objects[4] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>";
+    lines.forEach((commands, index) => {
+      const pageId = pageIds[index];
       const streamId = pageId + 1;
-      const commands = pageLines.map((line, lineIndex) => `BT /F1 ${lineIndex < 2 ? 10 : 8} Tf 32 ${800 - lineIndex * 17} Td (${pdfText(line.slice(0, 130))}) Tj ET`).join("\n");
-      objects[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${streamId} 0 R >>`;
-      objects[streamId] = `<< /Length ${commands.length} >>\nstream\n${commands}\nendstream`;
+      const stream = commands.join("\n");
+      objects[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${streamId} 0 R >>`;
+      objects[streamId] = `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`;
     });
     let pdfDocument = "%PDF-1.4\n";
     const offsets = [0];
@@ -182,18 +255,37 @@ function HistoryContent() {
     if (exporting) return;
     setExporting(true);
     try {
-      const allEntries: BrokeryEntry[] = [];
-      let cursor: Cursor | null = null;
-      while (true) {
-        const page = await fetchHistoryPage(filter, cursor);
-        allEntries.push(...page);
-        if (page.length < 30) break;
-        const last = page[page.length - 1];
-        cursor = { createdAtIso: new Date(last.createdAt).toISOString(), id: last.id };
+      async function fetchAllEntries(historyFilter: typeof filter) {
+        const result: BrokeryEntry[] = [];
+        let cursor: Cursor | null = null;
+        while (true) {
+          const page = await fetchHistoryPage(historyFilter, cursor);
+          result.push(...page);
+          if (page.length < 30) break;
+          const last = page[page.length - 1];
+          cursor = { createdAtIso: new Date(last.createdAt).toISOString(), id: last.id };
+        }
+        return result;
       }
+      const allEntries = await fetchAllEntries(filter);
       const safeParty = (selectedParty?.name ?? "all_parties").replace(/[^a-z0-9-_]+/gi, "_");
       if (format === "csv") exportCsv(allEntries, `ledger_${safeParty}_${filter.preset}.csv`);
-      else exportPdf(allEntries, `ledger_${safeParty}_${filter.preset}.pdf`);
+      else {
+        const historicalFilter = { ...filter, preset: "all" as const, customStartKey: undefined, customEndKey: undefined };
+        const historicalEntries = filter.preset === "all" ? allEntries : await fetchAllEntries(historicalFilter);
+        const partyIds = new Set(historicalEntries.map((entry) => entry.partyId));
+        if (filter.partyId) partyIds.add(filter.partyId);
+        const recoveryGroups = await Promise.all([...partyIds].map((partyId) => fetchRecoveryHistory(partyId)));
+        const allRecoveries = recoveryGroups.flat();
+        const range = resolveUtcRange(filter);
+        const isInRange = (date: string) => !range || (date >= range[0] && date <= range[1]);
+        const reportRecoveries = allRecoveries.filter((record) => isInRange(record.paidAt));
+        const openingEntries = range ? historicalEntries.filter((entry) => entry.createdAt < range[0]) : [];
+        const openingRecoveries = range ? allRecoveries.filter((record) => record.paidAt < range[0]) : [];
+        const openingBalance = openingEntries.reduce((total, entry) => total + entry.totalBrokeryPaise, 0n)
+          - openingRecoveries.reduce((total, record) => total + record.amountPaise, 0n);
+        exportPdf(allEntries, reportRecoveries, openingBalance, `ledger_${safeParty}_${filter.preset}.pdf`);
+      }
     } catch (error) {
       showToast(userMessage(error));
     } finally {
@@ -218,8 +310,8 @@ function HistoryContent() {
       <PageHeader title="Ledgers" onSignOut={signOut} />
 
       {filter.partyId !== null && (
-        <button type="button" onClick={() => controller.setPartyId(null)} aria-label="Back to Ledgers" className="mt-3 inline-flex h-11 items-center gap-2 rounded-xl border border-primary bg-white px-4 text-sm font-bold text-primary shadow-sm transition hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2">
-          <ArrowLeft size={20} strokeWidth={2.75} /> Back to Ledgers
+        <button type="button" onClick={() => controller.setPartyId(null)} aria-label={t("Back to Ledgers")} className="mt-3 inline-flex h-11 items-center gap-2 rounded-xl border border-primary bg-white px-4 text-sm font-bold text-primary shadow-sm transition hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2">
+          <ArrowLeft size={20} strokeWidth={2.75} /> {t("Back to Ledgers")}
         </button>
       )}
 
@@ -227,7 +319,7 @@ function HistoryContent() {
         <div className="flex flex-wrap gap-2">
           {DATE_PRESETS.map(({ id, label }) => {
             const chipLabel = id === "custom" && rangeLabel !== null ? rangeLabel : label;
-            return <ChoiceChip key={id} label={chipLabel} selected={filter.preset === id} onClick={() => {
+            return <ChoiceChip key={id} label={t(chipLabel)} selected={filter.preset === id} onClick={() => {
               if (id === "custom") setRangeOpen(true);
               else controller.setPreset(id);
             }} />;
@@ -237,21 +329,21 @@ function HistoryContent() {
 
       {filter.partyId === null && (
         <div className="mt-4 flex items-center gap-2">
-          <span className="text-sm font-medium text-black/55">View as</span>
-          <ChoiceChip label="Records" selected={viewMode === "records"} onClick={() => setViewMode("records")} />
-          <ChoiceChip label="Parties" selected={viewMode === "parties"} onClick={() => setViewMode("parties")} />
+          <span className="text-sm font-medium text-black/55">{t("View as")}</span>
+          <ChoiceChip label={t("Records")} selected={viewMode === "records"} onClick={() => setViewMode("records")} />
+          <ChoiceChip label={t("Parties")} selected={viewMode === "parties"} onClick={() => setViewMode("parties")} />
         </div>
       )}
 
       {filter.partyId === null && viewMode === "parties" ? (
         <section className="mt-5">
           <div className="mb-4 rounded-2xl bg-primary p-5 text-white shadow-sm">
-            <div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-white/15"><Users size={22} /></span><div><h2 className="text-lg font-bold">Party filter</h2><p className="text-sm text-white/75">Choose a party to filter this report.</p></div></div>
+            <div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-white/15"><Users size={22} /></span><div><h2 className="text-lg font-bold">{t("Party filter")}</h2><p className="text-sm text-white/75">{t("Choose a party to filter this report.")}</p></div></div>
             <div className="mt-4 flex items-center gap-2 text-xs text-white/75"><Users size={15} /> {historyParties.length} {historyParties.length === 1 ? "party" : "parties"} · {controller.summary.totalCount} matching records</div>
           </div>
           <div className="relative mb-4">
             <Search size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-black/40" />
-            <TextInput value={partySearch} placeholder="Search parties" className="pl-10 pr-10" onChange={(event) => setPartySearch(event.target.value)} />
+            <TextInput value={partySearch} placeholder={t("Search parties")} className="pl-10 pr-10" onChange={(event) => setPartySearch(event.target.value)} />
             {partySearch !== "" && <IconButton title="Clear party search" className="absolute right-1 top-1/2 -translate-y-1/2" onClick={() => setPartySearch("")}><X size={16} /></IconButton>}
           </div>
           {state.isLoading && historyParties.length === 0 ? (
@@ -273,14 +365,14 @@ function HistoryContent() {
           )}
           {!partySearch.trim() && visibleParties.length > 6 && (
             <button type="button" onClick={() => setShowAllParties((shown) => !shown)} className="mt-3 h-10 rounded-xl px-3 text-sm font-semibold text-primary hover:bg-primary-soft">
-              {showAllParties ? "Show fewer" : `View all ${visibleParties.length} parties`}
+              {showAllParties ? t("Show fewer") : `${t("View all")} ${visibleParties.length} ${t("Parties")}`}
             </button>
           )}
         </section>
       ) : (
       <>
       <div className="mt-4 rounded-2xl bg-primary p-4 text-white shadow-sm sm:p-5">
-        <h2 className="text-xl font-bold">{selectedParty?.name ?? items[0]?.partyName ?? "Party"} ledger</h2>
+        <h2 className="text-xl font-bold">{selectedParty?.name ?? items[0]?.partyName ?? t("Party")} {t("ledger")}</h2>
         <p className="mt-1 text-sm text-white/75">Transactions, quality, bags, and payments in one place.</p>
       </div>
       <div className="mt-3">
@@ -288,7 +380,7 @@ function HistoryContent() {
           <Search size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-black/40" />
           <TextInput
             value={searchText}
-            placeholder="Search buyer, quality, or date"
+            placeholder={t("Search buyer, quality, or date")}
             className="pl-10 pr-10"
             onChange={(e) => {
               setSearchText(e.target.value);
@@ -311,17 +403,16 @@ function HistoryContent() {
 
       </div>
 
-      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <LedgerStat icon={<CalendarDays size={16} />} label="Entries" value={String(controller.summary.totalCount)} />
-        <LedgerStat icon={<Package size={16} />} label="Bags" value={String(controller.summary.totalBags)} />
-        <LedgerStat icon={<Wallet size={16} />} label="Total amount" value={formatRupees(controller.summary.totalAmountPaise)} />
-        <LedgerStat icon={<Wallet size={16} />} label="Brokery" value={formatRupees(controller.summary.totalBrokeryPaise)} highlight />
+      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <LedgerStat icon={<CalendarDays size={16} />} label={t("Entries")} value={String(controller.summary.totalCount)} />
+        <LedgerStat icon={<Package size={16} />} label={t("Bags")} value={String(controller.summary.totalBags)} />
+        <LedgerStat icon={<Wallet size={16} />} label={t("Brokery")} value={formatRupees(controller.summary.totalBrokeryPaise)} highlight />
       </div>
       {qualityCounts.size > 0 && <div className="mt-3 flex flex-wrap gap-2">{[...qualityCounts].map(([name, count]) => <span key={name} className="rounded-full bg-primary-soft px-3 py-1 text-xs font-medium text-primary">{name} · {count}</span>)}</div>}
 
       <div className="mt-3 flex justify-end gap-2">
-        <button type="button" onClick={() => void exportFiltered("csv")} disabled={exporting || items.length === 0} className="inline-flex h-10 items-center gap-2 rounded-xl border border-primary/25 bg-white px-3 text-sm font-medium text-primary transition hover:bg-primary-soft disabled:opacity-50"><Download size={16} /> {exporting ? "Preparing…" : "Export CSV"}</button>
-        <button type="button" onClick={() => void exportFiltered("pdf")} disabled={exporting || items.length === 0} className="inline-flex h-10 items-center gap-2 rounded-xl border border-primary/25 bg-white px-3 text-sm font-medium text-primary transition hover:bg-primary-soft disabled:opacity-50"><Download size={16} /> {exporting ? "Preparing…" : "Export PDF"}</button>
+        <button type="button" onClick={() => void exportFiltered("csv")} disabled={exporting || items.length === 0} className="inline-flex h-10 items-center gap-2 rounded-xl border border-primary/25 bg-white px-3 text-sm font-medium text-primary transition hover:bg-primary-soft disabled:opacity-50"><Download size={16} /> {exporting ? t("Preparing…") : t("Export CSV")}</button>
+        <button type="button" onClick={() => void exportFiltered("pdf")} disabled={exporting || items.length === 0} className="inline-flex h-10 items-center gap-2 rounded-xl border border-primary/25 bg-white px-3 text-sm font-medium text-primary transition hover:bg-primary-soft disabled:opacity-50"><Download size={16} /> {exporting ? t("Preparing…") : t("Export PDF")}</button>
       </div>
 
       <div className="mt-4 flex flex-col gap-3">
@@ -337,7 +428,7 @@ function HistoryContent() {
                   onClick={() => setDetailsEntry(entry)}
                   className="min-w-0 flex-1 text-left"
                 >
-                  <div className="truncate text-sm font-semibold text-black/87">{entry.bags} bags · {formatRupees(entry.ratePaise)} / bag</div>
+                  <div className="truncate text-sm font-semibold text-black/87">{entry.bags} bags</div>
                   <div className="mt-1 flex items-center gap-1 text-xs text-black/50"><CalendarDays size={13} /> {formatShortDate(new Date(entry.createdAt))}</div>
                   {(entry.buyer || entry.qualityName) && (
                     <div className="mt-2 flex flex-wrap gap-1.5">
@@ -346,18 +437,16 @@ function HistoryContent() {
                   )}
                 </button>
 
-                <div className="shrink-0 rounded-xl bg-black/[0.03] px-2.5 py-2 text-right sm:px-3">
-                  <div className="text-sm font-bold">{formatRupees(entry.totalAmountPaise)}</div>
-                  <div className="text-xs text-primary">
-                    Brokery {formatRupees(entry.totalBrokeryPaise)}
-                  </div>
+                <div className="shrink-0 rounded-xl bg-primary-soft px-2.5 py-2 text-right sm:px-3">
+                  <div className="text-xs text-primary/70">Brokery</div>
+                  <div className="text-sm font-bold text-primary">{formatRupees(entry.totalBrokeryPaise)}</div>
                 </div>
 
                 <EntryMenu
                   onEdit={() => setEditEntry(entry)}
                   onDelete={() => setDeleteEntry(entry)}
                   onExportCsv={() => exportCsv([entry], `history_record_${entry.id}.csv`)}
-                  onExportPdf={() => exportPdf([entry], `history_record_${entry.id}.pdf`)}
+                  onExportPdf={() => exportPdf([entry], [], 0n, `history_record_${entry.id}.pdf`)}
                 />
               </div>
             </Card>

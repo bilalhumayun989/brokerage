@@ -7,6 +7,7 @@ import { Banknote, PenLine, ScrollText } from "lucide-react";
 import { signOut } from "@/lib/repositories/auth-repository";
 import { userMessage, useToast } from "./app-state";
 import { ConfirmDialog } from "./ui";
+import { LanguageProvider, useLanguage } from "./language";
 
 const NAV_ITEMS = [
   { href: "/entry", label: "Entry", Icon: PenLine },
@@ -21,10 +22,11 @@ export function useSignOut(): () => void {
 }
 
 /** Bottom bar on phones, side rail on desktop - the same navigation as the app's Shell. */
-export function Shell({ children }: { children: ReactNode }) {
+function ShellContent({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { showToast } = useToast();
   const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const { language, t, toggle } = useLanguage();
 
   async function doSignOut() {
     setConfirmSignOut(false);
@@ -56,7 +58,7 @@ export function Shell({ children }: { children: ReactNode }) {
               }`}
             >
               <Icon size={22} strokeWidth={isActive(href) ? 2.4 : 2} />
-              {label}
+              {t(label)}
             </Link>
           ))}
           <div className="mt-auto px-2 pb-2 pt-4 text-xs text-black/40">Brokerage Hisab</div>
@@ -64,7 +66,14 @@ export function Shell({ children }: { children: ReactNode }) {
 
         {/* Page content */}
         <main className="flex-1 md:h-dvh md:overflow-y-auto">
-          <div className={`mx-auto w-full ${contentWidth} px-5 pb-28 pt-5 md:pb-10`}>{children}</div>
+          <div className={`mx-auto w-full ${contentWidth} px-5 pb-28 pt-3 md:pb-10`}>
+            <div className="mb-2 flex justify-end">
+              <button type="button" onClick={toggle} className="rounded-full border border-black/10 bg-white px-3 py-1.5 text-sm font-semibold text-primary shadow-sm hover:bg-primary-soft" aria-label={language === "en" ? "Switch to Urdu" : "Switch to English"}>
+                {language === "en" ? "اردو" : "English"}
+              </button>
+            </div>
+            {children}
+          </div>
         </main>
 
         {/* Mobile bottom navigation */}
@@ -81,7 +90,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 }`}
               >
                 <Icon size={22} strokeWidth={active ? 2.4 : 2} />
-                {label}
+                {t(label)}
               </Link>
             );
           })}
@@ -98,4 +107,8 @@ export function Shell({ children }: { children: ReactNode }) {
       />
     </SignOutContext.Provider>
   );
+}
+
+export function Shell({ children }: { children: ReactNode }) {
+  return <LanguageProvider><ShellContent>{children}</ShellContent></LanguageProvider>;
 }

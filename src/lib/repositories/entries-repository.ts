@@ -33,6 +33,7 @@ export function parseEntry(row: Row): BrokeryEntry {
     createdAt: String(row.created_at ?? ""),
     updatedAt: String(row.updated_at ?? row.created_at ?? ""),
     qualityNote: (row.quality_note as string | null) ?? null,
+    remarks: String(row.remarks ?? ""),
     partyQualityNote: (row.party_quality_note as string | null) ?? null,
     buyer: String(row.buyer ?? ""),
     qualityName: (row.quality_name as string | null) ?? null,
@@ -61,7 +62,7 @@ export async function createEntry(
   partyId: string,
   bags: number,
   ratePaise: bigint,
-  details: { commissionPaise: bigint; buyer: string; qualityId: string | null; createdAt: string },
+  details: { commissionPaise: bigint; buyer: string; qualityId: string | null; createdAt: string; remarks: string },
 ): Promise<void> {
   await api("create", {
     id,
@@ -72,6 +73,7 @@ export async function createEntry(
     buyer: details.buyer,
     qualityId: details.qualityId,
     createdAt: details.createdAt,
+    remarks: details.remarks,
   });
 }
 

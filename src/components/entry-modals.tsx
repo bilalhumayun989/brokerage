@@ -49,11 +49,10 @@ export function EntryDetailsModal({
       <div className="mt-5">
         {entry.buyer.trim() !== "" && <DetailRow label="Buyer" value={entry.buyer} />}
         <DetailRow label="Bags" value={String(entry.bags)} />
-        <DetailRow label="Rate per bag" value={formatRupees(entry.ratePaise)} />
-        <DetailRow label="Commission per bag" value={formatRupees(entry.commissionPerBagPaise)} />
+        <DetailRow label="Brokery per bag" value={formatRupees(entry.commissionPerBagPaise)} />
         {entry.qualityName && <DetailRow label="Quality" value={entry.qualityName} />}
+        {entry.remarks.trim() && <><h3 className="mt-3 text-[14px] font-bold">Remarks</h3><p className="mt-1 text-[15px] text-black/70">{entry.remarks}</p></>}
         <div className="my-3 h-px bg-black/8" />
-        <DetailRow label="Total amount" value={formatRupees(entry.totalAmountPaise)} emphasized />
         <DetailRow label="Total brokery" value={formatRupees(entry.totalBrokeryPaise)} emphasized />
         <div className="my-3 h-px bg-black/8" />
 
@@ -101,7 +100,6 @@ export function EditEntryModal({
 
   const liveBags = parseValidBags(bags) ?? 0;
   const liveRatePaise = parseValidRate(rate) ?? 0n;
-  const total = multiplyBags(liveBags, liveRatePaise);
   const brokery = multiplyBags(liveBags, effectiveCommission);
 
   async function save() {
@@ -167,7 +165,6 @@ export function EditEntryModal({
         </label>
 
         <div className="rounded-[10px] bg-surface p-3">
-          <p className="text-[15px]">Amount: {formatRupees(total)}</p>
           <p className="font-semibold text-primary">
             Brokery: {formatRupees(brokery)} ({formatRupees(effectiveCommission)}/bag)
           </p>
