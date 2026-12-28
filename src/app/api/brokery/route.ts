@@ -70,6 +70,9 @@ export async function POST(req: NextRequest) {
     )
       return fail("Enter a valid email address.");
     if (action === "register") {
+      const name = String(b.name ?? "").trim();
+      if (name.length < 2 || name.length > 100)
+        return fail("Enter your name between 2 and 100 characters.");
       if (typeof password !== "string" || password.length < 8 || password.length > 1024)
         return fail("Enter a password between 8 and 1024 characters.");
       const [account] = await db`select id from app_users where email=${email}`;
@@ -78,7 +81,7 @@ export async function POST(req: NextRequest) {
       const salt = random();
       const key = (await derive(password, salt, 64)) as Buffer;
       const passwordHash = salt + ":" + key.toString("hex");
-      await db`insert into app_users(email,password_hash,status) values(${email},${passwordHash},'pending')`;
+      await db`insert into app_users(email,name,password_hash,status) values(${email},${name},${passwordHash},'pending')`;
       return json({ message: "Account created. Your account is waiting for administrator approval." });
     }
 

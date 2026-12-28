@@ -19,7 +19,7 @@ import {
 } from "@/lib/validators";
 import type { Party } from "@/lib/types";
 import { userMessage, useAppState, useToast } from "@/components/app-state";
-import { useAccountEmail, useSignOut } from "@/components/shell";
+import { useAccountEmail, useAccountName, useSignOut } from "@/components/shell";
 import { useLanguage } from "@/components/language";
 import {
   Card,
@@ -239,6 +239,7 @@ export default function PartiesPage() {
   const { showToast } = useToast();
   const signOut = useSignOut();
   const email = useAccountEmail();
+  const accountName = useAccountName();
   const [name, setName] = useState("");
   const [custom, setCustom] = useState("");
   const [choice, setChoice] = useState(0);
@@ -288,7 +289,7 @@ export default function PartiesPage() {
 
   return (
     <div>
-      <PageHeader title="Add Party" onSignOut={signOut} email={email} />
+      <PageHeader title="Add Party" onSignOut={signOut} email={email} name={accountName} />
 
       <Card className="mt-5 p-4">
         <div className="flex flex-col gap-4">

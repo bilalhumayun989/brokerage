@@ -2,6 +2,7 @@ BEGIN;
 CREATE TABLE IF NOT EXISTS app_users (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
  email text UNIQUE NOT NULL,
+ name text NOT NULL DEFAULT '',
  password_hash text NOT NULL,
  role text NOT NULL DEFAULT 'user' CHECK(role IN ('admin','user')),
  status text NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
@@ -9,6 +10,7 @@ CREATE TABLE IF NOT EXISTS app_users (
  reset_hash text UNIQUE, reset_until timestamptz,
  reset_attempts integer NOT NULL DEFAULT 0
 );
+ALTER TABLE app_users ADD COLUMN IF NOT EXISTS name text NOT NULL DEFAULT '';
 ALTER TABLE app_users ADD COLUMN IF NOT EXISTS reset_attempts integer NOT NULL DEFAULT 0;
 CREATE TABLE IF NOT EXISTS sessions (
  digest text PRIMARY KEY, user_id uuid NOT NULL REFERENCES app_users ON DELETE CASCADE,

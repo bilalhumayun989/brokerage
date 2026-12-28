@@ -6,8 +6,8 @@ export interface AccountAccess {
 export const fetchCurrentAccess = () => api<AccountAccess>("access");
 export const signIn = (email: string, password: string) =>
   api<void>("login", { email, password });
-export const signUp = (email: string, password: string) =>
-  api<void>("register", { email, password });
+export const signUp = (name: string, email: string, password: string) =>
+  api<void>("register", { name, email, password });
 /** @deprecated Email verification has been removed; new accounts await admin approval. */
 export const verifyEmail = (_token: string): Promise<{ message: string }> =>
   Promise.reject(new Error("Email verification has been removed."));

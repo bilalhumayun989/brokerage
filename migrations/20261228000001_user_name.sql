@@ -1,0 +1,2 @@
+ALTER TABLE app_users
+ ADD COLUMN IF NOT EXISTS name text NOT NULL DEFAULT '';

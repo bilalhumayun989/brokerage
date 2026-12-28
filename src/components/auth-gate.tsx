@@ -36,9 +36,10 @@ function AccountAccessPage({
   );
 }
 
-export function AuthGate({ children, email, role, status }: {
+export function AuthGate({ children, email, name, role, status }: {
   children: ReactNode;
   email: string;
+  name: string;
   role: string;
   status: string;
 }) {
@@ -59,7 +60,7 @@ export function AuthGate({ children, email, role, status }: {
   }
   return (
     <AppStateProvider>
-      {role === "admin" ? <LanguageProvider><AdminPanel email={email} /></LanguageProvider> : <Shell email={email}>{children}</Shell>}
+      {role === "admin" ? <LanguageProvider><AdminPanel email={email} /></LanguageProvider> : <Shell email={email} name={name}>{children}</Shell>}
     </AppStateProvider>
   );
 }

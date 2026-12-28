@@ -15,7 +15,7 @@ import type { BrokeryEntry } from "@/lib/types";
 import { userMessage, useAppState, useToast } from "@/components/app-state";
 import { DateRangeModal } from "@/components/date-range-modal";
 import { EditEntryModal, EntryDetailsModal } from "@/components/entry-modals";
-import { useAccountEmail, useSignOut } from "@/components/shell";
+import { useAccountEmail, useAccountName, useSignOut } from "@/components/shell";
 import { useHistoryController } from "@/components/use-history-controller";
 import { fetchHistoryPage, type Cursor } from "@/lib/repositories/entries-repository";
 import { useLanguage } from "@/components/language";
@@ -38,6 +38,7 @@ function HistoryContent() {
   const { showToast } = useToast();
   const signOut = useSignOut();
   const email = useAccountEmail();
+  const accountName = useAccountName();
   const { t } = useLanguage();
 
   const initialFilter = useMemo(() => {
@@ -133,22 +134,27 @@ function HistoryContent() {
     URL.revokeObjectURL(url);
   }
 
+  function receiptFileName(entry: BrokeryEntry, extension: "csv" | "pdf") {
+    const safeParty = entry.partyName.trim().replace(/[^a-z0-9-_]+/gi, "_").replace(/^_+|_+$/g, "") || "party";
+    return `${safeParty}.${extension}`;
+  }
+
   function exportPdf(entries: BrokeryEntry[], recoveries: RecoveryRecord[], openingBalance: bigint, fileName: string) {
     if (entries.length === 0 && recoveries.length === 0) {
       showToast("No records to export");
       return;
     }
-    type StatementRow = { date: Date | null; ref: string; particulars: string; bags: string; rate: string; debit: bigint; credit: bigint };
+    type StatementRow = { date: Date | null; ref: string; quality: string; bags: string; rate: string; debit: bigint; credit: bigint };
     const rows: StatementRow[] = [
       ...entries.map((entry) => ({
         date: new Date(entry.createdAt), ref: `D-${entry.id.slice(0, 8)}`,
-        particulars: `Brokerage: ${entry.qualityName || entry.buyer || entry.remarks || entry.partyName}`,
+        quality: entry.qualityName || "",
         bags: String(entry.bags), rate: formatRupees(entry.commissionPerBagPaise),
         debit: entry.totalBrokeryPaise, credit: 0n,
       })),
       ...recoveries.map((record) => ({
         date: new Date(record.paidAt), ref: `R-${record.id.slice(0, 8)}`,
-        particulars: "Recovery received", bags: "", rate: "", debit: 0n, credit: record.amountPaise,
+        quality: "", bags: "", rate: "", debit: 0n, credit: record.amountPaise,
       })),
     ].sort((a, b) => a.date.getTime() - b.date.getTime() || a.ref.localeCompare(b.ref));
     const totalDebit = rows.reduce((total, row) => total + row.debit, 0n);
@@ -159,7 +165,7 @@ function HistoryContent() {
       return { ...row, balance };
     });
     const runningRows = [
-      ...(openingBalance !== 0n ? [{ date: null, ref: "", particulars: "Opening balance", bags: "", rate: "", debit: 0n, credit: 0n, balance: openingBalance }] : []),
+      ...(openingBalance !== 0n ? [{ date: null, ref: "", quality: "", bags: "", rate: "", debit: 0n, credit: 0n, balance: openingBalance }] : []),
       ...transactionRows,
     ];
 
@@ -170,14 +176,17 @@ function HistoryContent() {
     const lines: string[][] = [];
     const pageSizes: number[] = [];
     let offset = 0;
+    const receiptPartyName = entries.length === 1 && recoveries.length === 0 ? entries[0].partyName : null;
+    const statementPartyName = receiptPartyName ?? selectedParty?.name ?? "All parties";
+    const statementTitle = `${ascii(accountName || "Broker").toLocaleUpperCase()} STATEMENT`;
     while (offset < runningRows.length || (runningRows.length === 0 && offset === 0)) {
       const capacity = offset === 0 ? 19 : 27;
       const pageRows = runningRows.slice(offset, offset + capacity);
       pageSizes.push(pageRows.length);
       const commands: string[] = [];
       commands.push(rect(0, 515, 842, 80, "0.08 0.18 0.20"));
-      commands.push(text(32, 565, "BROKERY STATEMENT", 18, true, "1 1 1"));
-      commands.push(text(32, 544, selectedParty?.name ?? "All parties", 11, true, "1 1 1"));
+      commands.push(text(32, 565, statementTitle, 18, true, "1 1 1"));
+      commands.push(text(32, 540, ascii(statementPartyName).slice(0, 72), 13, true, "1 1 1"));
       commands.push(text(650, 560, `Generated ${new Date().toLocaleDateString()}`, 8, false, "1 1 1"));
       let tableY = 477;
       if (offset === 0) {
@@ -196,24 +205,24 @@ function HistoryContent() {
         tableY = 390;
       }
       commands.push(rect(32, tableY - 22, 778, 22, "0.12 0.39 0.31"));
-      const headers: [number, string][] = [[38,"Date"],[111,"Ref"],[195,"Particulars"],[495,"Bags"],[542,"Rate (Rs)"],[624,"Debit (Rs)"],[708,"Credit (Rs)"],[780,"Balance (Rs)"]];
+      const headers: [number, string][] = [[38,"Date"],[125,"Quality"],[445,"Bags"],[495,"Rate (Rs)"],[600,"Debit (Rs)"],[680,"Credit (Rs)"],[755,"Balance (Rs)"]];
       headers.forEach(([x, value]) => commands.push(text(x, tableY - 14, value, 7, true, "1 1 1")));
       let rowY = tableY - 39;
       pageRows.forEach((row, index) => {
         if (index % 2 === 0) commands.push(rect(32, rowY - 5, 778, 18, "0.97 0.97 0.95"));
         const values: [number, string][] = [
-          [38,row.date?.toLocaleDateString() ?? ""], [111,row.ref], [195,row.particulars.slice(0, 46)], [495,row.bags], [542,row.rate],
-          [624,row.debit ? formatRupees(row.debit) : ""], [708,row.credit ? formatRupees(row.credit) : ""], [780,formatRupees(row.balance)],
+          [38,row.date?.toLocaleDateString() ?? ""], [125,ascii(row.quality).slice(0, 50)], [445,row.bags], [495,row.rate],
+          [600,row.debit ? formatRupees(row.debit) : ""], [680,row.credit ? formatRupees(row.credit) : ""], [755,formatRupees(row.balance)],
         ];
         values.forEach(([x, value]) => commands.push(text(x, rowY, value, 7)));
         rowY -= 18;
       });
       if (offset + pageRows.length >= runningRows.length) {
         commands.push(rect(32, rowY - 9, 778, 1, "0.55 0.59 0.56"));
-        commands.push(text(195, rowY - 25, "TOTALS / CLOSING BALANCE", 8, true));
-        commands.push(text(624, rowY - 25, formatRupees(totalDebit), 8, true));
-        commands.push(text(708, rowY - 25, formatRupees(totalCredit), 8, true));
-        commands.push(text(780, rowY - 25, formatRupees(balance), 8, true));
+        commands.push(text(125, rowY - 25, "TOTALS / CLOSING BALANCE", 8, true));
+        commands.push(text(600, rowY - 25, formatRupees(totalDebit), 8, true));
+        commands.push(text(680, rowY - 25, formatRupees(totalCredit), 8, true));
+        commands.push(text(755, rowY - 25, formatRupees(balance), 8, true));
       }
       commands.push(text(760, 18, `Page ${lines.length + 1}`, 7, false, "0.4 0.4 0.4"));
       lines.push(commands);
@@ -308,7 +317,7 @@ function HistoryContent() {
 
   return (
     <div>
-      <PageHeader title="Ledgers" onSignOut={signOut} email={email} />
+      <PageHeader title="Ledgers" onSignOut={signOut} email={email} name={accountName} />
 
       {filter.partyId !== null && (
         <button type="button" onClick={() => controller.setPartyId(null)} aria-label={t("Back to Ledgers")} className="mt-3 inline-flex h-11 items-center gap-2 rounded-xl border border-primary bg-white px-4 text-sm font-bold text-primary shadow-sm transition hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2">
@@ -446,8 +455,8 @@ function HistoryContent() {
                 <EntryMenu
                   onEdit={() => setEditEntry(entry)}
                   onDelete={() => setDeleteEntry(entry)}
-                  onExportCsv={() => exportCsv([entry], `history_record_${entry.id}.csv`)}
-                  onExportPdf={() => exportPdf([entry], [], 0n, `history_record_${entry.id}.pdf`)}
+                  onExportCsv={() => exportCsv([entry], receiptFileName(entry, "csv"))}
+                  onExportPdf={() => exportPdf([entry], [], 0n, receiptFileName(entry, "pdf"))}
                 />
               </div>
             </Card>

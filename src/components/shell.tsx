@@ -18,6 +18,7 @@ const NAV_ITEMS = [
 
 const SignOutContext = createContext<() => void>(() => {});
 const AccountEmailContext = createContext("");
+const AccountNameContext = createContext("");
 
 export function useSignOut(): () => void {
   return useContext(SignOutContext);
@@ -27,8 +28,12 @@ export function useAccountEmail(): string {
   return useContext(AccountEmailContext);
 }
 
+export function useAccountName(): string {
+  return useContext(AccountNameContext);
+}
+
 /** Bottom bar on phones, side rail on desktop - the same navigation as the app's Shell. */
-function ShellContent({ children, email }: { children: ReactNode; email: string }) {
+function ShellContent({ children, email, name }: { children: ReactNode; email: string; name: string }) {
   const pathname = usePathname();
   const { showToast } = useToast();
   const [confirmSignOut, setConfirmSignOut] = useState(false);
@@ -51,6 +56,7 @@ function ShellContent({ children, email }: { children: ReactNode; email: string 
 
   return (
     <AccountEmailContext.Provider value={email}>
+    <AccountNameContext.Provider value={name}>
     <SignOutContext.Provider value={() => setConfirmSignOut(true)}>
       <div className="flex min-h-dvh flex-col md:flex-row">
         {/* Desktop side rail */}
@@ -69,7 +75,7 @@ function ShellContent({ children, email }: { children: ReactNode; email: string 
             </Link>
           ))}
           <div className="mt-auto border-t border-black/8 px-2 pt-4">
-            <ProfileMenu email={email} sidebar onSignOut={() => setConfirmSignOut(true)} />
+            <ProfileMenu email={email} name={name} sidebar onSignOut={() => setConfirmSignOut(true)} />
             <div className="px-2 pb-1 pt-3 text-xs text-black/40">Brokerage Hisab</div>
           </div>
         </aside>
@@ -116,10 +122,11 @@ function ShellContent({ children, email }: { children: ReactNode; email: string 
         onConfirm={() => void doSignOut()}
       />
     </SignOutContext.Provider>
+    </AccountNameContext.Provider>
     </AccountEmailContext.Provider>
   );
 }
 
-export function Shell({ children, email }: { children: ReactNode; email: string }) {
-  return <LanguageProvider><ShellContent email={email}>{children}</ShellContent></LanguageProvider>;
+export function Shell({ children, email, name }: { children: ReactNode; email: string; name: string }) {
+  return <LanguageProvider><ShellContent email={email} name={name}>{children}</ShellContent></LanguageProvider>;
 }

@@ -15,7 +15,7 @@ import {
 } from "@/lib/validators";
 import type { Quality } from "@/lib/types";
 import { userMessage, useAppState, useToast } from "@/components/app-state";
-import { useAccountEmail, useSignOut } from "@/components/shell";
+import { useAccountEmail, useAccountName, useSignOut } from "@/components/shell";
 import { Card, FilledButton, inputClass, PageHeader, TextInput } from "@/components/ui";
 import { useLanguage } from "@/components/language";
 
@@ -29,6 +29,7 @@ export default function EntryPage() {
   const { showToast } = useToast();
   const signOut = useSignOut();
   const email = useAccountEmail();
+  const accountName = useAccountName();
   const { t } = useLanguage();
   const [partyName, setPartyName] = useState("");
   const [selectedPartyId, setSelectedPartyId] = useState<string | null>(null);
@@ -211,7 +212,7 @@ export default function EntryPage() {
 
   return (
     <div>
-      <PageHeader title="New Entry" onSignOut={signOut} email={email} />
+      <PageHeader title="New Entry" onSignOut={signOut} email={email} name={accountName} />
       <Card className="mt-4 p-4 sm:p-5">
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="flex items-center justify-between gap-3 lg:col-span-2">

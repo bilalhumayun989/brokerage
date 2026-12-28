@@ -162,12 +162,12 @@ export function StatBox({
   );
 }
 
-export function PageHeader({ title, onSignOut, email, showProfile = true }: { title: string; onSignOut?: () => void; email: string; showProfile?: boolean }) {
+export function PageHeader({ title, onSignOut, email, name, showProfile = true }: { title: string; onSignOut?: () => void; email: string; name?: string; showProfile?: boolean }) {
   const { t } = useLanguage();
   return (
     <div className="flex items-center gap-2">
       <h1 className="flex-1 truncate text-2xl font-bold text-black/87">{t(title)}</h1>
-      {showProfile && <div className="md:hidden"><ProfileMenu email={email} onSignOut={onSignOut} /></div>}
+      {showProfile && <div className="md:hidden"><ProfileMenu email={email} name={name} onSignOut={onSignOut} /></div>}
     </div>
   );
 }

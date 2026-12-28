@@ -12,6 +12,7 @@ import { Card, FilledButton, IconButton, TextInput } from "@/components/ui";
 
 export default function LoginForm() {
   const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [isSignUp, setIsSignUp] = useState(false);
   const [obscure, setObscure] = useState(true);
@@ -20,6 +21,11 @@ export default function LoginForm() {
   const [notice, setNotice] = useState<string | null>(null);
   async function submit() {
     const trimmedEmail = email.trim();
+    const trimmedName = name.trim();
+    if (isSignUp && (trimmedName.length < 2 || trimmedName.length > 100)) {
+      setError("Enter your name (2 to 100 characters).");
+      return;
+    }
     if (trimmedEmail === "" || !trimmedEmail.includes("@")) {
       setError("Enter a valid email address.");
       return;
@@ -34,7 +40,7 @@ export default function LoginForm() {
     setNotice(null);
     try {
       if (isSignUp) {
-        await signUp(trimmedEmail, password);
+        await signUp(trimmedName, trimmedEmail, password);
         setPassword("");
         setIsSignUp(false);
         setNotice("Account created. Wait for administrator approval before signing in.");
@@ -89,6 +95,10 @@ export default function LoginForm() {
                 if (!loading) void submit();
               }}
             >
+              {isSignUp && <label className="block">
+                <span className="mb-1.5 block text-[13px] font-medium text-black/60">Your name</span>
+                <TextInput type="text" autoComplete="name" maxLength={100} value={name} disabled={loading} onChange={(e) => setName(e.target.value)} />
+              </label>}
               <label className="block">
                 <span className="mb-1.5 block text-[13px] font-medium text-black/60">
                   Email

@@ -9,7 +9,7 @@ import { formatShortDate, toDateKey } from "@/lib/date";
 import { filterDecimalInput } from "@/lib/validators";
 import type { RecoveryRecord, RecoverySummary } from "@/lib/types";
 import { userMessage, useAppState, useToast } from "@/components/app-state";
-import { useAccountEmail, useSignOut } from "@/components/shell";
+import { useAccountEmail, useAccountName, useSignOut } from "@/components/shell";
 import { PartySelect } from "@/components/party-select";
 import { Card, FilledButton, PageHeader, Spinner, TextInput } from "@/components/ui";
 
@@ -18,6 +18,7 @@ export default function RecoveryPage() {
   const { showToast } = useToast();
   const signOut = useSignOut();
   const email = useAccountEmail();
+  const accountName = useAccountName();
   const { t } = useLanguage();
   const [rows, setRows] = useState<RecoverySummary[]>([]);
   const [history, setHistory] = useState<RecoveryRecord[]>([]);
@@ -86,7 +87,7 @@ export default function RecoveryPage() {
 
   return (
     <div>
-      <PageHeader title="Recovery" onSignOut={signOut} email={email} />
+      <PageHeader title="Recovery" onSignOut={signOut} email={email} name={accountName} />
       <Card className="mt-5 p-4">
         <div className="mb-4 rounded-xl bg-primary-soft p-3">
           <p className="text-sm text-black/60">{selected ? `${t("Outstanding for")} ${selected.partyName}` : t("Total outstanding · all parties")}</p>
