@@ -106,7 +106,7 @@ function HistoryContent() {
     }
   }
 
-  function exportCsv(entries: BrokeryEntry[], fileName: string) {
+  function exportCsv(entries: BrokeryEntry[], fileName: string, partyName?: string) {
     if (entries.length === 0) {
       showToast("No records to export");
       return;
@@ -124,7 +124,15 @@ function HistoryContent() {
       { label: "Remarks", value: (entry) => entry.remarks },
     ];
     const escapeCsv = (value: string) => `"${value.replace(/"/g, '""')}"`;
-    const csv = [columns.map(({ label }) => escapeCsv(label)).join(","), ...entries.map((entry) => columns.map(({ value }) => escapeCsv(value(entry))).join(","))].join("\r\n");
+    const exportPartyName = partyName ?? (entries.length === 1 ? entries[0].partyName : selectedParty?.name ?? "All parties");
+    const csv = [
+      [escapeCsv("BROKERY STATEMENT")].join(","),
+      [escapeCsv("Broker"), escapeCsv(accountName || "Broker")].join(","),
+      [escapeCsv("Party"), escapeCsv(exportPartyName)].join(","),
+      "",
+      columns.map(({ label }) => escapeCsv(label)).join(","),
+      ...entries.map((entry) => columns.map(({ value }) => escapeCsv(value(entry))).join(",")),
+    ].join("\r\n");
     const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
@@ -178,7 +186,7 @@ function HistoryContent() {
     let offset = 0;
     const receiptPartyName = entries.length === 1 && recoveries.length === 0 ? entries[0].partyName : null;
     const statementPartyName = receiptPartyName ?? selectedParty?.name ?? "All parties";
-    const statementTitle = `${ascii(accountName || "Broker").toLocaleUpperCase()} STATEMENT`;
+    const statementTitle = "BROKERY STATEMENT";
     while (offset < runningRows.length || (runningRows.length === 0 && offset === 0)) {
       const capacity = offset === 0 ? 19 : 27;
       const pageRows = runningRows.slice(offset, offset + capacity);
@@ -186,7 +194,8 @@ function HistoryContent() {
       const commands: string[] = [];
       commands.push(rect(0, 515, 842, 80, "0.08 0.18 0.20"));
       commands.push(text(32, 565, statementTitle, 18, true, "1 1 1"));
-      commands.push(text(32, 540, ascii(statementPartyName).slice(0, 72), 13, true, "1 1 1"));
+      commands.push(text(32, 544, `Broker: ${ascii(accountName || "Broker").slice(0, 60)}`, 10, true, "1 1 1"));
+      commands.push(text(32, 528, `Party: ${ascii(statementPartyName).slice(0, 65)}`, 10, true, "1 1 1"));
       commands.push(text(650, 560, `Generated ${new Date().toLocaleDateString()}`, 8, false, "1 1 1"));
       let tableY = 477;
       if (offset === 0) {
