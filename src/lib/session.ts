@@ -14,8 +14,8 @@ export const digest = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 
 export async function sessionUser(db: postgres.Sql, hash: string) {
-  const [user] = await db<{ id: string; role: string; status: string }[]>`
-    SELECT id, role, status FROM sessions JOIN app_users ON id = user_id
+  const [user] = await db<{ id: string; email: string; role: string; status: string }[]>`
+    SELECT id, email, role, status FROM sessions JOIN app_users ON id = user_id
     WHERE digest = ${hash} AND expires > now()`;
   return user;
 }

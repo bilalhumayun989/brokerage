@@ -15,7 +15,7 @@ import {
 } from "@/lib/validators";
 import type { Quality } from "@/lib/types";
 import { userMessage, useAppState, useToast } from "@/components/app-state";
-import { useSignOut } from "@/components/shell";
+import { useAccountEmail, useSignOut } from "@/components/shell";
 import { Card, FilledButton, inputClass, PageHeader, TextInput } from "@/components/ui";
 import { useLanguage } from "@/components/language";
 
@@ -28,6 +28,7 @@ export default function EntryPage() {
   const state = useAppState();
   const { showToast } = useToast();
   const signOut = useSignOut();
+  const email = useAccountEmail();
   const { t } = useLanguage();
   const [partyName, setPartyName] = useState("");
   const [selectedPartyId, setSelectedPartyId] = useState<string | null>(null);
@@ -210,7 +211,7 @@ export default function EntryPage() {
 
   return (
     <div>
-      <PageHeader title="New Entry" onSignOut={signOut} />
+      <PageHeader title="New Entry" onSignOut={signOut} email={email} />
       <Card className="mt-4 p-4 sm:p-5">
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="flex items-center justify-between gap-3 lg:col-span-2">
@@ -229,7 +230,7 @@ export default function EntryPage() {
               value={partyName}
               disabled={saving}
               autoComplete="off"
-              placeholder="Type or choose a party"
+              placeholder={t("Type or choose a party")}
               className="!py-2.5 text-sm"
               onFocus={() => setPartyDropdownOpen(true)}
               onBlur={() => window.setTimeout(() => setPartyDropdownOpen(false), 0)}
@@ -257,7 +258,7 @@ export default function EntryPage() {
                     {item.name} <span className="text-black/45">· {formatRupees(item.commissionPerBagPaise)}/bag</span>
                   </button>
                 ))}
-                {partyMatches.length === 0 && partyName.trim() && <p className="px-3 py-2 text-xs text-black/50">No parties found</p>}
+                {partyMatches.length === 0 && partyName.trim() && <p className="px-3 py-2 text-xs text-black/50">{t("No parties found")}</p>}
                 {partyName.trim() && !exactPartyExists && <div className="border-t border-black/8 p-2"><button type="button" tabIndex={-1} disabled={addingParty || saving} onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => setPartyActiveIndex(partyMatches.length)} onClick={() => void createParty()} className={`w-full rounded-lg px-3 py-2 text-left text-xs font-semibold text-primary disabled:opacity-50 ${partyActiveIndex === partyMatches.length ? "bg-primary/15" : "bg-primary-soft"}`}>{addingParty ? "Adding party…" : `+ Add “${partyName.trim()}”`}</button></div>}
               </div>
             )}
@@ -266,7 +267,7 @@ export default function EntryPage() {
 
           <label className="block">
             <span className="mb-1.5 block text-sm font-bold text-black/80">{t("Buyer")}</span>
-            <TextInput ref={buyerRef} value={buyer} maxLength={100} disabled={saving} placeholder="Buyer name" className="!py-2.5 text-sm" onChange={(event) => setBuyer(event.target.value)} onKeyDown={(event) => advanceOnEnter(event, () => { qualityRef.current?.focus(); setQualityDropdownOpen(true); })} />
+            <TextInput ref={buyerRef} value={buyer} maxLength={100} disabled={saving} placeholder={t("Buyer name")} className="!py-2.5 text-sm" onChange={(event) => setBuyer(event.target.value)} onKeyDown={(event) => advanceOnEnter(event, () => { qualityRef.current?.focus(); setQualityDropdownOpen(true); })} />
           </label>
           <div className="relative">
               <label htmlFor="quality-name" className="mb-1.5 block text-sm font-bold text-black/80">{t("Quality")} <span className="text-danger">*</span></label>
@@ -276,7 +277,7 @@ export default function EntryPage() {
                 value={qualityName}
                 disabled={saving || loadingQualities}
                 autoComplete="off"
-                placeholder={loadingQualities ? "Loading…" : "Type or choose a quality"}
+                placeholder={loadingQualities ? t("Loading…") : t("Type or choose a quality")}
                 className="!py-2.5 text-sm"
                 onFocus={() => setQualityDropdownOpen(true)}
                 onBlur={() => window.setTimeout(() => setQualityDropdownOpen(false), 0)}
@@ -303,7 +304,7 @@ export default function EntryPage() {
                       {item.name}
                     </button>
                   ))}
-                  {qualityMatches.length === 0 && qualityName.trim() && <p className="px-3 py-2 text-xs text-black/50">No qualities found</p>}
+                  {qualityMatches.length === 0 && qualityName.trim() && <p className="px-3 py-2 text-xs text-black/50">{t("No qualities found")}</p>}
                   {qualityName.trim() && !exactQualityExists && <div className="border-t border-black/8 p-2"><button type="button" tabIndex={-1} disabled={addingQuality || saving} onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => setQualityActiveIndex(qualityMatches.length)} onClick={() => void createQuality()} className={`w-full rounded-lg px-3 py-2 text-left text-xs font-semibold text-primary disabled:opacity-50 ${qualityActiveIndex === qualityMatches.length ? "bg-primary/15" : "bg-primary-soft"}`}>{addingQuality ? "Adding quality…" : `+ Add “${qualityName.trim()}”`}</button></div>}
                 </div>
               )}
@@ -321,12 +322,12 @@ export default function EntryPage() {
             <label className="col-span-2 block lg:col-span-1">
               <span className="mb-1.5 block text-sm font-bold text-black/80">{t("Brokerage / bag")}</span>
               <TextInput ref={commissionRef} inputMode="decimal" value={commission} disabled={saving} className="!py-2.5 text-sm" onChange={(event) => setCommission(filterDecimalInput(event.target.value, { decimalRange: 2, maxIntegerDigits: 7 }))} onKeyDown={(event) => advanceOnEnter(event, () => void save())} />
-              <span className="mt-1 block text-[11px] text-black/45">Default Rs 50</span>
+              <span className="mt-1 block text-[11px] text-black/45">{t("Default Rs 50")}</span>
             </label>
           </div>
           <label className="block lg:col-span-2">
             <span className="mb-1.5 block text-sm font-bold text-black/80">{t("Remarks / note")}</span>
-            <textarea value={remarks} disabled={saving} maxLength={500} rows={2} placeholder="Add a note for this entry (optional)" className="w-full resize-y rounded-xl border border-black/15 bg-white px-3.5 py-3 text-sm text-black/87 outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:opacity-60" onChange={(event) => setRemarks(event.target.value)} />
+            <textarea value={remarks} disabled={saving} maxLength={500} rows={2} placeholder={t("Add a note for this entry (optional)")} className="w-full resize-y rounded-xl border border-black/15 bg-white px-3.5 py-3 text-sm text-black/87 outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:opacity-60" onChange={(event) => setRemarks(event.target.value)} />
           </label>
         </div>
       </Card>

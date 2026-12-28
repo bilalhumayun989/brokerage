@@ -9,7 +9,7 @@ import { formatShortDate, toDateKey } from "@/lib/date";
 import { filterDecimalInput } from "@/lib/validators";
 import type { RecoveryRecord, RecoverySummary } from "@/lib/types";
 import { userMessage, useAppState, useToast } from "@/components/app-state";
-import { useSignOut } from "@/components/shell";
+import { useAccountEmail, useSignOut } from "@/components/shell";
 import { PartySelect } from "@/components/party-select";
 import { Card, FilledButton, PageHeader, Spinner, TextInput } from "@/components/ui";
 
@@ -17,6 +17,7 @@ export default function RecoveryPage() {
   const state = useAppState();
   const { showToast } = useToast();
   const signOut = useSignOut();
+  const email = useAccountEmail();
   const { t } = useLanguage();
   const [rows, setRows] = useState<RecoverySummary[]>([]);
   const [history, setHistory] = useState<RecoveryRecord[]>([]);
@@ -85,7 +86,7 @@ export default function RecoveryPage() {
 
   return (
     <div>
-      <PageHeader title="Recovery" onSignOut={signOut} />
+      <PageHeader title="Recovery" onSignOut={signOut} email={email} />
       <Card className="mt-5 p-4">
         <div className="mb-4 rounded-xl bg-primary-soft p-3">
           <p className="text-sm text-black/60">{selected ? `${t("Outstanding for")} ${selected.partyName}` : t("Total outstanding · all parties")}</p>
@@ -140,11 +141,11 @@ export default function RecoveryPage() {
       <div className="relative mb-3">
         <Search size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-black/40" />
         <TextInput value={partySearch} onChange={(event) => { setPartySearch(event.target.value); setShowAllParties(false); }} placeholder={t("Search parties")} className="pl-10 pr-10" />
-        {partySearch && <button type="button" aria-label="Clear party search" onClick={() => setPartySearch("")} className="absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full text-black/50 hover:bg-black/5"><X size={16} /></button>}
+        {partySearch && <button type="button" aria-label={t("Clear party search")} onClick={() => setPartySearch("")} className="absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full text-black/50 hover:bg-black/5"><X size={16} /></button>}
       </div>
       {loading ? <div className="grid place-items-center py-8"><Spinner /></div> : error ? (
-        <Card className="p-4"><p className="text-sm text-danger">{error}</p><button className="mt-2 text-sm font-medium text-primary" onClick={() => void loadSummary()}>Retry</button></Card>
-      ) : rows.length === 0 ? <p className="py-5 text-center text-sm text-black/55">No parties yet</p> : filteredRows.length === 0 ? <p className="py-5 text-center text-sm text-black/55">No parties match “{partySearch}”.</p> : (
+        <Card className="p-4"><p className="text-sm text-danger">{error}</p><button className="mt-2 text-sm font-medium text-primary" onClick={() => void loadSummary()}>{t("Retry")}</button></Card>
+      ) : rows.length === 0 ? <p className="py-5 text-center text-sm text-black/55">{t("No parties yet")}</p> : filteredRows.length === 0 ? <p className="py-5 text-center text-sm text-black/55">{t("No parties match")} “{partySearch}”.</p> : (
         <div className="flex flex-col gap-2">
           {visibleRows.map((row) => (
             <button key={row.partyId} type="button" onClick={() => setPartyId(row.partyId)} className={`rounded-[14px] border bg-white p-3 text-left ${partyId === row.partyId ? "border-primary" : "border-black/8"}`}>

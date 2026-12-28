@@ -8,6 +8,7 @@ import { signOut } from "@/lib/repositories/auth-repository";
 import { userMessage, useToast } from "./app-state";
 import { ConfirmDialog } from "./ui";
 import { LanguageProvider, useLanguage } from "./language";
+import { ProfileMenu } from "./profile-menu";
 
 const NAV_ITEMS = [
   { href: "/entry", label: "Entry", Icon: PenLine },
@@ -16,13 +17,18 @@ const NAV_ITEMS = [
 ];
 
 const SignOutContext = createContext<() => void>(() => {});
+const AccountEmailContext = createContext("");
 
 export function useSignOut(): () => void {
   return useContext(SignOutContext);
 }
 
+export function useAccountEmail(): string {
+  return useContext(AccountEmailContext);
+}
+
 /** Bottom bar on phones, side rail on desktop - the same navigation as the app's Shell. */
-function ShellContent({ children }: { children: ReactNode }) {
+function ShellContent({ children, email }: { children: ReactNode; email: string }) {
   const pathname = usePathname();
   const { showToast } = useToast();
   const [confirmSignOut, setConfirmSignOut] = useState(false);
@@ -44,6 +50,7 @@ function ShellContent({ children }: { children: ReactNode }) {
   const contentWidth = pathname === "/entry" || pathname === "/recovery" || pathname === "/history" ? "max-w-[900px]" : "max-w-[600px]";
 
   return (
+    <AccountEmailContext.Provider value={email}>
     <SignOutContext.Provider value={() => setConfirmSignOut(true)}>
       <div className="flex min-h-dvh flex-col md:flex-row">
         {/* Desktop side rail */}
@@ -61,14 +68,17 @@ function ShellContent({ children }: { children: ReactNode }) {
               {t(label)}
             </Link>
           ))}
-          <div className="mt-auto px-2 pb-2 pt-4 text-xs text-black/40">Brokerage Hisab</div>
+          <div className="mt-auto border-t border-black/8 px-2 pt-4">
+            <ProfileMenu email={email} sidebar onSignOut={() => setConfirmSignOut(true)} />
+            <div className="px-2 pb-1 pt-3 text-xs text-black/40">Brokerage Hisab</div>
+          </div>
         </aside>
 
         {/* Page content */}
         <main className="flex-1 md:h-dvh md:overflow-y-auto">
           <div className={`mx-auto w-full ${contentWidth} px-5 pb-28 pt-3 md:pb-10`}>
             <div className="mb-2 flex justify-end">
-              <button type="button" onClick={toggle} className="rounded-full border border-black/10 bg-white px-3 py-1.5 text-sm font-semibold text-primary shadow-sm hover:bg-primary-soft" aria-label={language === "en" ? "Switch to Urdu" : "Switch to English"}>
+              <button type="button" onClick={toggle} className="rounded-full border border-black/10 bg-white px-3 py-1.5 text-sm font-semibold text-primary shadow-sm hover:bg-primary-soft" aria-label={t(language === "en" ? "Switch to Urdu" : "Switch to English")}>
                 {language === "en" ? "اردو" : "English"}
               </button>
             </div>
@@ -99,16 +109,17 @@ function ShellContent({ children }: { children: ReactNode }) {
 
       <ConfirmDialog
         open={confirmSignOut}
-        title="Sign out?"
-        message="You will need to sign in again to access your parties and entries."
-        confirmLabel="Sign out"
+        title={t("Sign out?")}
+        message={t("You will need to sign in again to access your parties and entries.")}
+        confirmLabel={t("Sign out")}
         onCancel={() => setConfirmSignOut(false)}
         onConfirm={() => void doSignOut()}
       />
     </SignOutContext.Provider>
+    </AccountEmailContext.Provider>
   );
 }
 
-export function Shell({ children }: { children: ReactNode }) {
-  return <LanguageProvider><ShellContent>{children}</ShellContent></LanguageProvider>;
+export function Shell({ children, email }: { children: ReactNode; email: string }) {
+  return <LanguageProvider><ShellContent email={email}>{children}</ShellContent></LanguageProvider>;
 }

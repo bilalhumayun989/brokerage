@@ -19,7 +19,8 @@ import {
 } from "@/lib/validators";
 import type { Party } from "@/lib/types";
 import { userMessage, useAppState, useToast } from "@/components/app-state";
-import { useSignOut } from "@/components/shell";
+import { useAccountEmail, useSignOut } from "@/components/shell";
+import { useLanguage } from "@/components/language";
 import {
   Card,
   ChoiceChip,
@@ -54,6 +55,7 @@ function EditPartyModal({
   onSaved: () => void;
 }) {
   const { updateParty } = useAppState();
+  const { t } = useLanguage();
   const { showToast } = useToast();
   const [name, setName] = useState(party.name);
   const [custom, setCustom] = useState(
@@ -94,10 +96,10 @@ function EditPartyModal({
 
   return (
     <Modal open onClose={onClose}>
-      <ModalHeader title="Edit party" onClose={onClose} />
+      <ModalHeader title={t("Edit party")} onClose={onClose} />
       <div className="flex flex-col gap-4">
         <label className="block">
-          <span className="mb-1.5 block text-[13px] font-medium text-black/60">Party name</span>
+          <span className="mb-1.5 block text-[13px] font-medium text-black/60">{t("Party name")}</span>
           <TextInput
             value={name}
             disabled={saving}
@@ -107,12 +109,12 @@ function EditPartyModal({
         </label>
 
         <div>
-          <div className="mb-2 text-[14px] font-semibold">Brokery per bag</div>
+          <div className="mb-2 text-[14px] font-semibold">{t("Brokery per bag")}</div>
           <div className="flex flex-wrap gap-2">
             {["50", "100", "Other"].map((label, i) => (
               <ChoiceChip
                 key={label}
-                label={label}
+                label={t(label)}
                 selected={choice === i}
                 disabled={saving}
                 onClick={() => setChoice(i)}
@@ -142,9 +144,9 @@ function EditPartyModal({
         </p>
 
         <div className="flex justify-end gap-2">
-          <TextButton onClick={onClose}>Cancel</TextButton>
+          <TextButton onClick={onClose}>{t("Cancel")}</TextButton>
           <SmallFilledButton disabled={saving} onClick={() => void save()}>
-            {saving ? "Saving..." : "Save"}
+            {saving ? t("Saving…") : t("Save")}
           </SmallFilledButton>
         </div>
       </div>
@@ -154,6 +156,7 @@ function EditPartyModal({
 
 function ArchivedPartiesModal({ onClose }: { onClose: () => void }) {
   const { archivedParties, restoreParty, permanentlyDeleteParty } = useAppState();
+  const { t } = useLanguage();
   const { showToast } = useToast();
   const [deleteTarget, setDeleteTarget] = useState<Party | null>(null);
 
@@ -179,10 +182,10 @@ function ArchivedPartiesModal({ onClose }: { onClose: () => void }) {
   return (
     <>
       <Modal open onClose={onClose}>
-        <ModalHeader title="Archived parties" onClose={onClose} />
+        <ModalHeader title={t("Archived parties")} onClose={onClose} />
         <div className="max-h-[55vh] overflow-y-auto">
           {archivedParties.length === 0 ? (
-            <p className="py-8 text-center text-black/55">No archived parties</p>
+            <p className="py-8 text-center text-black/55">{t("No archived parties")}</p>
           ) : (
             archivedParties.map((party) => (
               <div
@@ -192,15 +195,15 @@ function ArchivedPartiesModal({ onClose }: { onClose: () => void }) {
                 <div className="min-w-0">
                   <div className="truncate font-semibold text-black/87">{party.name}</div>
                   <div className="text-xs text-black/55">
-                    {formatRupees(party.commissionPerBagPaise)} per bag
+                    {formatRupees(party.commissionPerBagPaise)} {t("per bag")}
                   </div>
                 </div>
                 <div className="flex shrink-0">
-                  <IconButton title="Restore party" onClick={() => void restore(party)}>
+                  <IconButton title={t("Restore party")} onClick={() => void restore(party)}>
                     <ArchiveRestore size={20} />
                   </IconButton>
                   <IconButton
-                    title="Delete party and all history permanently"
+                    title={t("Delete party and all history permanently")}
                     onClick={() => setDeleteTarget(party)}
                   >
                     <Trash2 size={20} />
@@ -211,13 +214,13 @@ function ArchivedPartiesModal({ onClose }: { onClose: () => void }) {
           )}
         </div>
         <div className="mt-4 flex justify-end">
-          <TextButton onClick={onClose}>Close</TextButton>
+          <TextButton onClick={onClose}>{t("Close")}</TextButton>
         </div>
       </Modal>
 
       <ConfirmDialog
         open={deleteTarget !== null}
-        title="Delete party and history permanently?"
+        title={t("Delete party and history permanently?")}
         message={`This will permanently delete ${deleteTarget?.name ?? ""}, all its history entries, quality notes, and audit details. This cannot be undone.`}
         confirmLabel="Delete permanently"
         confirmClassName="bg-danger"
@@ -232,8 +235,10 @@ function ArchivedPartiesModal({ onClose }: { onClose: () => void }) {
 
 export default function PartiesPage() {
   const state = useAppState();
+  const { t } = useLanguage();
   const { showToast } = useToast();
   const signOut = useSignOut();
+  const email = useAccountEmail();
   const [name, setName] = useState("");
   const [custom, setCustom] = useState("");
   const [choice, setChoice] = useState(0);
@@ -283,7 +288,7 @@ export default function PartiesPage() {
 
   return (
     <div>
-      <PageHeader title="Add Party" onSignOut={signOut} />
+      <PageHeader title="Add Party" onSignOut={signOut} email={email} />
 
       <Card className="mt-5 p-4">
         <div className="flex flex-col gap-4">
@@ -300,12 +305,12 @@ export default function PartiesPage() {
           </label>
 
           <div>
-            <div className="mb-2 text-[14px] font-semibold">Brokery per bag</div>
+            <div className="mb-2 text-[14px] font-semibold">{t("Brokery per bag")}</div>
             <div className="flex flex-wrap gap-2">
               {["50", "100", "Other"].map((label, i) => (
                 <ChoiceChip
                   key={label}
-                  label={label}
+                label={t(label)}
                   selected={choice === i}
                   disabled={saving}
                   onClick={() => setChoice(i)}
@@ -333,22 +338,22 @@ export default function PartiesPage() {
           )}
 
           <FilledButton disabled={saving} onClick={() => void save()}>
-            {saving ? "Saving..." : "Save party"}
+            {saving ? t("Saving…") : t("Save party")}
           </FilledButton>
         </div>
       </Card>
 
       <div className="mt-6 mb-2 flex items-center">
-        <h2 className="flex-1 text-[16px] font-semibold">Parties</h2>
+        <h2 className="flex-1 text-[16px] font-semibold">{t("Parties")}</h2>
         <IconButton
-          title="Refresh parties"
+          title={t("Refresh parties")}
           disabled={state.isLoading}
           onClick={() => void state.refresh()}
         >
           <RefreshCw size={18} />
         </IconButton>
         <IconButton
-          title={`Archived parties (${state.archivedParties.length})`}
+          title={`${t("Archived parties")} (${state.archivedParties.length})`}
           onClick={() => setShowArchive(true)}
         >
           <Archive size={18} />
@@ -362,10 +367,10 @@ export default function PartiesPage() {
       ) : showError ? (
         <Card className="p-4">
           <p className="text-[15px] text-black/70">{state.storeError}</p>
-          <TextButton onClick={() => void state.refresh()}>Retry</TextButton>
+          <TextButton onClick={() => void state.refresh()}>{t("Retry")}</TextButton>
         </Card>
       ) : parties.length === 0 ? (
-        <p className="py-8 text-center text-black/55">No parties yet</p>
+        <p className="py-8 text-center text-black/55">{t("No parties yet")}</p>
       ) : (
         <div className="flex flex-col gap-2">
           {parties.map((party) => (
@@ -378,10 +383,10 @@ export default function PartiesPage() {
                   </div>
                 </div>
                 <div className="flex shrink-0">
-                  <IconButton title="Edit party" onClick={() => setEditTarget(party)}>
+                  <IconButton title={t("Edit party")} onClick={() => setEditTarget(party)}>
                     <Pencil size={20} />
                   </IconButton>
-                  <IconButton title="Archive party" onClick={() => setArchiveTarget(party)}>
+                  <IconButton title={t("Archive party")} onClick={() => setArchiveTarget(party)}>
                     <Trash2 size={20} />
                   </IconButton>
                 </div>
@@ -404,7 +409,7 @@ export default function PartiesPage() {
 
       <ConfirmDialog
         open={archiveTarget !== null}
-        title="Archive party?"
+        title={t("Archive party?")}
         message={`${archiveTarget?.name ?? ""} will be hidden from new entries. Past entries remain in history.`}
         confirmLabel="Archive"
         onCancel={() => setArchiveTarget(null)}

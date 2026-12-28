@@ -19,6 +19,7 @@ import { signOut } from "@/lib/repositories/auth-repository";
 import { formatShortDate } from "@/lib/date";
 import type { AdminUser } from "@/lib/types";
 import { userMessage, useToast } from "./app-state";
+import { useLanguage } from "./language";
 import { ProfileMenu } from "./profile-menu";
 import {
   Card,
@@ -32,6 +33,7 @@ import {
 const FILTERS = ["pending", "approved", "rejected", "all"] as const;
 
 function StatusBadge({ status }: { status: string }) {
+  const { t } = useLanguage();
   const tone =
     status === "approved"
       ? "bg-primary-soft text-primary"
@@ -40,7 +42,7 @@ function StatusBadge({ status }: { status: string }) {
         : "bg-[#E8DEF8] text-[#4A4458]";
   return (
     <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${tone}`}>
-      {status.charAt(0).toUpperCase() + status.slice(1)}
+      {t(status.charAt(0).toUpperCase() + status.slice(1))}
     </span>
   );
 }
@@ -54,7 +56,8 @@ function InfoBadge({ icon, label }: { icon: React.ReactNode; label: string }) {
   );
 }
 
-export function AdminPanel() {
+export function AdminPanel({ email }: { email: string }) {
+  const { t } = useLanguage();
   const { showToast } = useToast();
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [filter, setFilter] = useState<string>("pending");
@@ -116,11 +119,11 @@ export function AdminPanel() {
   return (
     <div className="min-h-dvh bg-surface">
       <header className="sticky top-0 z-50 flex items-center gap-1 border-b border-black/8 bg-white/95 px-4 py-3 backdrop-blur">
-        <h1 className="flex-1 text-lg font-bold">Admin Panel</h1>
-        <IconButton title="Refresh users" onClick={() => void load()} disabled={loading}>
+        <h1 className="flex-1 text-lg font-bold">{t("Admin Panel")}</h1>
+        <IconButton title={t("Refresh users")} onClick={() => void load()} disabled={loading}>
           <RefreshCw size={20} />
         </IconButton>
-        <ProfileMenu onSignOut={() => void signOut().catch((e) => showToast(userMessage(e)))} />
+        <ProfileMenu email={email} onSignOut={() => void signOut().catch((e) => showToast(userMessage(e)))} />
       </header>
 
       <div className="mx-auto w-full max-w-[700px] px-5 pb-10 pt-4">
@@ -136,7 +139,7 @@ export function AdminPanel() {
                   : "border-black/15 bg-white text-black/70"
               }`}
             >
-              {f.charAt(0).toUpperCase() + f.slice(1)} ({countFor(f)})
+              {t(f.charAt(0).toUpperCase() + f.slice(1))} ({countFor(f)})
             </button>
           ))}
         </div>
@@ -149,11 +152,11 @@ export function AdminPanel() {
           ) : error !== null && users.length === 0 ? (
             <Card className="p-4">
               <p className="text-[15px] text-black/70">{error}</p>
-              <TextButton onClick={() => void load()}>Retry</TextButton>
+              <TextButton onClick={() => void load()}>{t("Retry")}</TextButton>
             </Card>
           ) : filtered.length === 0 ? (
             <Card className="grid place-items-center p-6 text-black/60">
-              No users in this list
+              {t("No users in this list")}
             </Card>
           ) : (
             <div className="mt-1 flex flex-col gap-3">
@@ -172,14 +175,14 @@ export function AdminPanel() {
                   <div className="mt-3 flex flex-wrap gap-2">
                     <InfoBadge
                       icon={user.role === "admin" ? <ShieldCheck size={15} /> : <User size={15} />}
-                      label={user.role === "admin" ? "Admin" : "User"}
+                      label={t(user.role === "admin" ? "Admin" : "User")}
                     />
                     <InfoBadge
                       icon={<CalendarDays size={15} />}
                       label={
                         user.createdAt
-                          ? `Joined ${formatShortDate(new Date(user.createdAt))}`
-                          : "Joined -"
+                          ? `${t("Joined")} ${formatShortDate(new Date(user.createdAt))}`
+                          : `${t("Joined")} -`
                       }
                     />
                   </div>
@@ -195,18 +198,18 @@ export function AdminPanel() {
                             onClick={() => void review(user, "approved")}
                           >
                             <span className="inline-flex items-center justify-center gap-1.5">
-                              <Check size={18} /> Approve
+                              <Check size={18} /> {t("Approve")}
                             </span>
                           </SmallFilledButton>
                           <IconButton
-                            title="Reject user"
+                            title={t("Reject user")}
                             disabled={busy}
                             onClick={() => void review(user, "rejected")}
                           >
                             <Ban size={20} />
                           </IconButton>
                           <IconButton
-                            title="Delete user and data"
+                            title={t("Delete user and data")}
                             disabled={busy}
                             onClick={() => setDeleteTarget(user)}
                           >
@@ -221,7 +224,7 @@ export function AdminPanel() {
                             onClick={() => setDeleteTarget(user)}
                           >
                             <span className="inline-flex items-center gap-1.5">
-                              <Trash2 size={18} /> Delete user
+                            <Trash2 size={18} /> {t("Delete user")}
                             </span>
                           </TextButton>
                         </div>

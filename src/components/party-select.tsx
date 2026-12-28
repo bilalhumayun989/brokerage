@@ -72,7 +72,7 @@ export function PartySelect({
           {allowAllOption && selectedPartyId !== null && (
             <span
               role="button"
-              aria-label="Clear party filter"
+              aria-label={t("Clear party filter")}
               onClick={(e) => {
                 e.stopPropagation();
                 onChange(null);

@@ -8,6 +8,7 @@ import { AdminPanel } from "./admin-panel";
 import { AppStateProvider } from "./app-state";
 import { Shell } from "./shell";
 import { Card, OutlineButton, TextButton } from "./ui";
+import { LanguageProvider, useLanguage } from "./language";
 
 function AccountAccessPage({
   title,
@@ -20,22 +21,24 @@ function AccountAccessPage({
   onRetry: () => void;
   onSignOut: () => void;
 }) {
+  const { t } = useLanguage();
   return (
     <div className="grid min-h-dvh place-items-center bg-surface p-6">
       <Card className="max-w-[460px] p-5">
-        <h1 className="text-xl font-bold">{title}</h1>
-        <p className="mt-3 text-[15px] text-black/70">{message}</p>
+        <h1 className="text-xl font-bold">{t(title)}</h1>
+        <p className="mt-3 text-[15px] text-black/70">{t(message)}</p>
         <div className="mt-4 flex flex-col gap-1">
-          <OutlineButton onClick={onRetry}>Check again</OutlineButton>
-          <TextButton onClick={onSignOut}>Sign out</TextButton>
+          <OutlineButton onClick={onRetry}>{t("Check again")}</OutlineButton>
+          <TextButton onClick={onSignOut}>{t("Sign out")}</TextButton>
         </div>
       </Card>
     </div>
   );
 }
 
-export function AuthGate({ children, role, status }: {
+export function AuthGate({ children, email, role, status }: {
   children: ReactNode;
+  email: string;
   role: string;
   status: string;
 }) {
@@ -44,19 +47,19 @@ export function AuthGate({ children, role, status }: {
   if (status !== "approved") {
     const rejected = status === "rejected";
     return (
-      <AccountAccessPage
+      <LanguageProvider><AccountAccessPage
         title={rejected ? "Account request declined" : "Approval pending"}
         message={error || (rejected
           ? "An administrator rejected this account request. Contact the administrator for help."
           : "Your account was created and is waiting for administrator approval.")}
         onRetry={() => router.refresh()}
         onSignOut={() => void signOut().catch((e) => setError(mapError(e).message))}
-      />
+      /></LanguageProvider>
     );
   }
   return (
     <AppStateProvider>
-      {role === "admin" ? <AdminPanel /> : <Shell>{children}</Shell>}
+      {role === "admin" ? <LanguageProvider><AdminPanel email={email} /></LanguageProvider> : <Shell email={email}>{children}</Shell>}
     </AppStateProvider>
   );
 }

@@ -15,7 +15,7 @@ import type { BrokeryEntry } from "@/lib/types";
 import { userMessage, useAppState, useToast } from "@/components/app-state";
 import { DateRangeModal } from "@/components/date-range-modal";
 import { EditEntryModal, EntryDetailsModal } from "@/components/entry-modals";
-import { useSignOut } from "@/components/shell";
+import { useAccountEmail, useSignOut } from "@/components/shell";
 import { useHistoryController } from "@/components/use-history-controller";
 import { fetchHistoryPage, type Cursor } from "@/lib/repositories/entries-repository";
 import { useLanguage } from "@/components/language";
@@ -37,6 +37,7 @@ function HistoryContent() {
   const state = useAppState();
   const { showToast } = useToast();
   const signOut = useSignOut();
+  const email = useAccountEmail();
   const { t } = useLanguage();
 
   const initialFilter = useMemo(() => {
@@ -307,7 +308,7 @@ function HistoryContent() {
 
   return (
     <div>
-      <PageHeader title="Ledgers" onSignOut={signOut} />
+      <PageHeader title="Ledgers" onSignOut={signOut} email={email} />
 
       {filter.partyId !== null && (
         <button type="button" onClick={() => controller.setPartyId(null)} aria-label={t("Back to Ledgers")} className="mt-3 inline-flex h-11 items-center gap-2 rounded-xl border border-primary bg-white px-4 text-sm font-bold text-primary shadow-sm transition hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2">
@@ -344,21 +345,21 @@ function HistoryContent() {
           <div className="relative mb-4">
             <Search size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-black/40" />
             <TextInput value={partySearch} placeholder={t("Search parties")} className="pl-10 pr-10" onChange={(event) => setPartySearch(event.target.value)} />
-            {partySearch !== "" && <IconButton title="Clear party search" className="absolute right-1 top-1/2 -translate-y-1/2" onClick={() => setPartySearch("")}><X size={16} /></IconButton>}
+            {partySearch !== "" && <IconButton title={t("Clear party search")} className="absolute right-1 top-1/2 -translate-y-1/2" onClick={() => setPartySearch("")}><X size={16} /></IconButton>}
           </div>
           {state.isLoading && historyParties.length === 0 ? (
             <div className="grid place-items-center py-8"><Spinner /></div>
           ) : state.storeError && historyParties.length === 0 ? (
-            <Card className="p-4"><p className="text-sm text-danger">{state.storeError}</p><button className="mt-2 text-sm font-medium text-primary" onClick={() => void state.refresh()}>Retry</button></Card>
+            <Card className="p-4"><p className="text-sm text-danger">{state.storeError}</p><button className="mt-2 text-sm font-medium text-primary" onClick={() => void state.refresh()}>{t("Retry")}</button></Card>
           ) : historyParties.length === 0 ? (
-            <p className="py-8 text-center text-sm text-black/55">No parties yet. Add the first party from Entry.</p>
+            <p className="py-8 text-center text-sm text-black/55">{t("No parties yet. Add the first party from Entry.")}</p>
           ) : visibleParties.length === 0 ? (
-            <p className="py-8 text-center text-sm text-black/55">No parties match “{partySearch}”.</p>
+            <p className="py-8 text-center text-sm text-black/55">{t("No parties match")} “{partySearch}”.</p>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
               {displayedParties.map((party) => (
                 <button key={party.id} type="button" onClick={() => controller.setPartyId(party.id)} className="group rounded-2xl border border-black/8 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md">
-                  <span className="flex items-center gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary-soft text-primary"><Users size={19} /></span><span className="min-w-0 flex-1"><span className="block truncate font-semibold text-black/85">{party.name}</span><span className="mt-0.5 block text-xs text-black/50">{state.archivedParties.some((item) => item.id === party.id) ? "Archived party" : "View party ledger"}</span></span><ChevronRight size={18} className="text-black/35 transition group-hover:translate-x-0.5 group-hover:text-primary" /></span>
+                  <span className="flex items-center gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary-soft text-primary"><Users size={19} /></span><span className="min-w-0 flex-1"><span className="block truncate font-semibold text-black/85">{party.name}</span><span className="mt-0.5 block text-xs text-black/50">{state.archivedParties.some((item) => item.id === party.id) ? t("Archived party") : t("View party ledger")}</span></span><ChevronRight size={18} className="text-black/35 transition group-hover:translate-x-0.5 group-hover:text-primary" /></span>
                 </button>
               ))}
             </div>
@@ -373,7 +374,7 @@ function HistoryContent() {
       <>
       <div className="mt-4 rounded-2xl bg-primary p-4 text-white shadow-sm sm:p-5">
         <h2 className="text-xl font-bold">{selectedParty?.name ?? items[0]?.partyName ?? t("Party")} {t("ledger")}</h2>
-        <p className="mt-1 text-sm text-white/75">Transactions, quality, bags, and payments in one place.</p>
+        <p className="mt-1 text-sm text-white/75">{t("Transactions, quality, bags, and payments in one place.")}</p>
       </div>
       <div className="mt-3">
         <div className="relative">
@@ -389,7 +390,7 @@ function HistoryContent() {
           />
           {filter.search !== "" && (
             <IconButton
-              title="Clear search"
+              title={t("Clear search")}
               className="absolute right-1 top-1/2 -translate-y-1/2"
               onClick={() => {
                 setSearchText("");
@@ -469,7 +470,7 @@ function HistoryContent() {
             </button>
           </Card>
         ) : items.length === 0 ? (
-          <p className="py-8 text-center text-black/55">No entries found</p>
+          <p className="py-8 text-center text-black/55">{t("No entries found")}</p>
         ) : controller.isLoadingMore ? (
           <div className="grid place-items-center py-5">
             <Spinner size={22} />
@@ -495,7 +496,7 @@ function HistoryContent() {
         <section className="mt-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-bold">{selectedParty?.name ?? "Party"} records · {controller.summary.totalCount}</h2>
-            <button type="button" onClick={() => controller.setPartyId(null)} className="rounded-xl px-3 py-2 text-sm font-medium text-primary hover:bg-primary-soft">Clear party filter</button>
+            <button type="button" onClick={() => controller.setPartyId(null)} className="rounded-xl px-3 py-2 text-sm font-medium text-primary hover:bg-primary-soft">{t("Clear party filter")}</button>
           </div>
         </section>
       )}
@@ -531,7 +532,7 @@ function HistoryContent() {
 
       <ConfirmDialog
         open={deleteEntry !== null}
-        title="Delete entry?"
+        title={t("Delete entry?")}
         message={`Remove ${deleteEntry?.bags ?? 0} bags for ${deleteEntry?.partyName ?? ""} from history and totals?`}
         confirmLabel="Delete"
         confirmClassName="bg-danger"
@@ -545,6 +546,7 @@ function HistoryContent() {
 }
 
 function EntryMenu({ onEdit, onDelete, onExportCsv, onExportPdf }: { onEdit: () => void; onDelete: () => void; onExportCsv: () => void; onExportPdf: () => void }) {
+  const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState<{ top: number; right: number; above: boolean } | null>(null);
   function toggleMenu() {
@@ -577,7 +579,7 @@ function EntryMenu({ onEdit, onDelete, onExportCsv, onExportPdf }: { onEdit: () 
 
   return (
     <div className="relative shrink-0">
-      <IconButton title="More options" onClick={toggleMenu}>
+      <IconButton title={t("More options")} onClick={toggleMenu}>
         <MoreVertical size={20} />
       </IconButton>
       {open && position !== null && typeof document !== "undefined" && createPortal(
@@ -595,7 +597,7 @@ function EntryMenu({ onEdit, onDelete, onExportCsv, onExportPdf }: { onEdit: () 
                 onEdit();
               }}
             >
-              Edit
+              {t("Edit")}
             </button>
             <button
               type="button"
@@ -605,10 +607,10 @@ function EntryMenu({ onEdit, onDelete, onExportCsv, onExportPdf }: { onEdit: () 
                 onExportCsv();
               }}
             >
-              Export CSV
+              {t("Export CSV")}
             </button>
             <button type="button" className="block w-full px-4 py-2.5 text-left text-sm hover:bg-black/5" onClick={() => { setOpen(false); onExportPdf(); }}>
-              Export PDF
+              {t("Export PDF")}
             </button>
             <button
               type="button"
@@ -618,7 +620,7 @@ function EntryMenu({ onEdit, onDelete, onExportCsv, onExportPdf }: { onEdit: () 
                 onDelete();
               }}
             >
-              Delete
+              {t("Delete")}
             </button>
           </div>
         </>,

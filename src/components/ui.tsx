@@ -162,12 +162,12 @@ export function StatBox({
   );
 }
 
-export function PageHeader({ title, onSignOut }: { title: string; onSignOut?: () => void }) {
+export function PageHeader({ title, onSignOut, email, showProfile = true }: { title: string; onSignOut?: () => void; email: string; showProfile?: boolean }) {
   const { t } = useLanguage();
   return (
     <div className="flex items-center gap-2">
       <h1 className="flex-1 truncate text-2xl font-bold text-black/87">{t(title)}</h1>
-      <ProfileMenu onSignOut={onSignOut} />
+      {showProfile && <div className="md:hidden"><ProfileMenu email={email} onSignOut={onSignOut} /></div>}
     </div>
   );
 }
@@ -239,10 +239,11 @@ export function Modal({
 }
 
 export function ModalHeader({ title, onClose }: { title: string; onClose: () => void }) {
+  const { t } = useLanguage();
   return (
     <div className="mb-3 flex items-center gap-2">
-      <h2 className="flex-1 text-lg font-bold">{title}</h2>
-      <IconButton title="Close" onClick={onClose}>
+      <h2 className="flex-1 text-lg font-bold">{t(title)}</h2>
+      <IconButton title={t("Close")} onClick={onClose}>
         <X size={20} />
       </IconButton>
     </div>
@@ -266,14 +267,15 @@ export function ConfirmDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const { t } = useLanguage();
   return (
     <Modal open={open} onClose={onCancel}>
-      <h2 className="text-lg font-bold">{title}</h2>
-      <p className="mt-3 text-[15px] text-black/70">{message}</p>
+      <h2 className="text-lg font-bold">{t(title)}</h2>
+      <p className="mt-3 text-[15px] text-black/70">{t(message)}</p>
       <div className="mt-5 flex justify-end gap-2">
-        <TextButton onClick={onCancel}>Cancel</TextButton>
+        <TextButton onClick={onCancel}>{t("Cancel")}</TextButton>
         <SmallFilledButton className={confirmClassName} onClick={onConfirm}>
-          {confirmLabel}
+          {t(confirmLabel)}
         </SmallFilledButton>
       </div>
     </Modal>
