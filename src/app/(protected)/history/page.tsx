@@ -150,28 +150,29 @@ function HistoryContent() {
     if (entries.length === 0 && recoveries.length === 0) {
       throw new Error("No records to export");
     }
-    type StatementRow = { date: Date | null; ref: string; quality: string; bags: string; rate: string; debit: bigint; credit: bigint };
+    type StatementRow = { date: Date | null; ref: string; quality: string; bags: string; rate: string; debit: bigint; cash: bigint; discount: bigint };
     const rows: StatementRow[] = [
       ...entries.map((entry) => ({
         date: new Date(entry.createdAt), ref: `D-${entry.id.slice(0, 8)}`,
         quality: entry.qualityName || "",
         bags: String(entry.bags), rate: formatRupees(entry.commissionPerBagPaise),
-        debit: entry.totalBrokeryPaise, credit: 0n,
+        debit: entry.totalBrokeryPaise, cash: 0n, discount: 0n,
       })),
       ...recoveries.map((record) => ({
         date: new Date(record.paidAt), ref: `R-${record.id.slice(0, 8)}`,
-        quality: "", bags: "", rate: "", debit: 0n, credit: record.amountPaise + record.discountPaise,
+        quality: "", bags: "", rate: "", debit: 0n, cash: record.amountPaise, discount: record.discountPaise,
       })),
     ].sort((a, b) => a.date.getTime() - b.date.getTime() || a.ref.localeCompare(b.ref));
     const totalDebit = rows.reduce((total, row) => total + row.debit, 0n);
-    const totalCredit = rows.reduce((total, row) => total + row.credit, 0n);
+    const totalCash = rows.reduce((total, row) => total + row.cash, 0n);
+    const totalDiscount = rows.reduce((total, row) => total + row.discount, 0n);
     let balance = openingBalance;
     const transactionRows = rows.map((row) => {
-      balance += row.debit - row.credit;
+      balance += row.debit - row.cash - row.discount;
       return { ...row, balance };
     });
     const runningRows = [
-      ...(openingBalance !== 0n ? [{ date: null, ref: "", quality: "", bags: "", rate: "", debit: 0n, credit: 0n, balance: openingBalance }] : []),
+      ...(openingBalance !== 0n ? [{ date: null, ref: "", quality: "", bags: "", rate: "", debit: 0n, cash: 0n, discount: 0n, balance: openingBalance }] : []),
       ...transactionRows,
     ];
 
@@ -200,26 +201,27 @@ function HistoryContent() {
         const stats = [
           ["OPENING BALANCE", formatRupees(openingBalance)],
           ["BROKERAGE (DEBIT)", formatRupees(totalDebit)],
-          ["RECOVERED (CREDIT)", formatRupees(totalCredit)],
+          ["CASH RECEIVED", formatRupees(totalCash)],
+          ["MUNSHIANA", formatRupees(totalDiscount)],
           ["CLOSING OUTSTANDING", formatRupees(balance)],
         ];
         stats.forEach(([label, value], index) => {
-          const x = 32 + index * 195;
-          commands.push(rect(x, 414, 184, 48, "0.95 0.96 0.94"));
+          const x = 32 + index * 155;
+          commands.push(rect(x, 414, 145, 48, "0.95 0.96 0.94"));
           commands.push(text(x + 10, 444, label, 7, true, "0.20 0.38 0.32"));
           commands.push(text(x + 10, 425, value, 12, true));
         });
         tableY = 390;
       }
       commands.push(rect(32, tableY - 22, 778, 22, "0.12 0.39 0.31"));
-      const headers: [number, string][] = [[38,"Date"],[125,"Quality"],[445,"Bags"],[495,"Rate (Rs)"],[600,"Debit (Rs)"],[680,"Credit (Rs)"],[755,"Balance (Rs)"]];
+      const headers: [number, string][] = [[38,"Date"],[125,"Quality"],[390,"Bags"],[435,"Rate"],[510,"Debit"],[590,"Cash"],[660,"Munshiana"],[755,"Balance"]];
       headers.forEach(([x, value]) => commands.push(text(x, tableY - 14, value, 7, true, "1 1 1")));
       let rowY = tableY - 39;
       pageRows.forEach((row, index) => {
         if (index % 2 === 0) commands.push(rect(32, rowY - 5, 778, 18, "0.97 0.97 0.95"));
         const values: [number, string][] = [
-          [38,row.date?.toLocaleDateString() ?? ""], [125,ascii(row.quality).slice(0, 50)], [445,row.bags], [495,row.rate],
-          [600,row.debit ? formatRupees(row.debit) : ""], [680,row.credit ? formatRupees(row.credit) : ""], [755,formatRupees(row.balance)],
+          [38,row.date?.toLocaleDateString() ?? ""], [125,ascii(row.quality).slice(0, 40)], [390,row.bags], [435,row.rate],
+          [510,row.debit ? formatRupees(row.debit) : ""], [590,row.cash ? formatRupees(row.cash) : ""], [660,row.discount ? formatRupees(row.discount) : ""], [755,formatRupees(row.balance)],
         ];
         values.forEach(([x, value]) => commands.push(text(x, rowY, value, 7)));
         rowY -= 18;
@@ -227,8 +229,9 @@ function HistoryContent() {
       if (offset + pageRows.length >= runningRows.length) {
         commands.push(rect(32, rowY - 9, 778, 1, "0.55 0.59 0.56"));
         commands.push(text(125, rowY - 25, "TOTALS / CLOSING BALANCE", 8, true));
-        commands.push(text(600, rowY - 25, formatRupees(totalDebit), 8, true));
-        commands.push(text(680, rowY - 25, formatRupees(totalCredit), 8, true));
+        commands.push(text(510, rowY - 25, formatRupees(totalDebit), 8, true));
+        commands.push(text(590, rowY - 25, formatRupees(totalCash), 8, true));
+        commands.push(text(660, rowY - 25, formatRupees(totalDiscount), 8, true));
         commands.push(text(755, rowY - 25, formatRupees(balance), 8, true));
       }
       commands.push(text(760, 18, `Page ${lines.length + 1}`, 7, false, "0.4 0.4 0.4"));
