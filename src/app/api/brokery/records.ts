@@ -4,7 +4,7 @@ export async function records(
   owner: string,
   b: Record<string, string | number | null>,
 ) {
-  const { action, id, name, commission, note, bags, rate, partyId, buyer, qualityId, createdAt, remarks, amount, paidAt } = b;
+  const { action, id, name, commission, note, bags, rate, partyId, buyer, qualityId, createdAt, remarks, amount, paidAt, discountAmount, discountPercent } = b;
   const party = db`owner_id=${owner} and id=${id ?? null}`;
   const active = db`${party} and deleted_at is null`;
   const label = String(name ?? "").trim();
@@ -102,16 +102,25 @@ export async function records(
     case "recoverySummary":
       return db`select p.id party_id,p.name party_name,p.deleted_at is not null party_deleted,
  coalesce(e.total_brokery,0) total_brokery,coalesce(r.total_paid,0) total_paid,
- coalesce(e.total_brokery,0)-coalesce(r.total_paid,0) balance
+ coalesce(r.total_discount,0) total_discount,
+ coalesce(e.total_brokery,0)-coalesce(r.total_paid,0)-coalesce(r.total_discount,0) balance
  from parties p
  left join (select party_id,sum(total_brokery) total_brokery from active_entries_view where owner_id=${owner} group by party_id) e on e.party_id=p.id
- left join (select party_id,sum(amount) total_paid from recoveries where owner_id=${owner} group by party_id) r on r.party_id=p.id
+ left join (select party_id,sum(amount) total_paid,sum(discount_amount) total_discount from recoveries where owner_id=${owner} group by party_id) r on r.party_id=p.id
  where p.owner_id=${owner} order by lower(p.name),p.name`;
     case "recoveryHistory":
-      return db`select id,party_id,amount,paid_at from recoveries where owner_id=${owner} and party_id=${partyId}
+      return db`select id,party_id,amount,discount_amount,discount_percent,paid_at from recoveries where owner_id=${owner} and party_id=${partyId}
  order by paid_at desc,id desc limit 10000`;
     case "addRecovery": {
       if (!/^\d+(?:\.\d{1,2})?$/.test(String(amount ?? ""))) return undefined;
+      const fixedDiscount = discountAmount == null || discountAmount === "" ? "0" : String(discountAmount);
+      const percentageDiscount = discountPercent == null || discountPercent === "" ? null : String(discountPercent);
+      if (!/^\d+(?:\.\d{1,2})?$/.test(fixedDiscount)) return undefined;
+      if (percentageDiscount !== null && (!/^\d+(?:\.\d{1,2})?$/.test(percentageDiscount) || Number(percentageDiscount) > 100)) return undefined;
+      if (percentageDiscount !== null && Number(fixedDiscount) !== 0) return undefined;
+      const calculatedDiscount = percentageDiscount === null
+        ? fixedDiscount
+        : `round(${amount}::numeric * ${percentageDiscount}::numeric / 100,2)`;
       return db.begin(async (tx) => {
         const [selectedParty] = await tx`select id from parties
  where owner_id=${owner} and id=${partyId} for update`;
@@ -119,12 +128,16 @@ export async function records(
         const [recovery] = await tx`with totals as (
  select
   coalesce((select sum(total_brokery) from active_entries_view where owner_id=${owner} and party_id=${partyId}),0) total,
-  coalesce((select sum(amount) from recoveries where owner_id=${owner} and party_id=${partyId}),0) paid
+  coalesce((select sum(amount+discount_amount) from recoveries where owner_id=${owner} and party_id=${partyId}),0) paid
  )
- insert into recoveries(owner_id,party_id,amount,paid_at)
- select ${owner},${partyId},${amount}::numeric,coalesce(${paidAt ?? null}::timestamptz,now())
- from totals where ${amount}::numeric>0 and ${amount}::numeric<=total-paid
- returning id,party_id,amount,paid_at`;
+ insert into recoveries(owner_id,party_id,amount,discount_amount,discount_percent,paid_at)
+ select ${owner},${partyId},${amount}::numeric,
+  ${calculatedDiscount}::numeric,
+  ${percentageDiscount}::numeric,
+  coalesce(${paidAt ?? null}::timestamptz,now())
+ from totals where ${amount}::numeric>0 and
+  ${amount}::numeric + ${calculatedDiscount}::numeric <= total-paid
+ returning id,party_id,amount,discount_amount,discount_percent,paid_at`;
         return recovery;
       });
     }

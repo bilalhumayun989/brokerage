@@ -50,11 +50,15 @@ CREATE TABLE IF NOT EXISTS recoveries (
  id uuid NOT NULL DEFAULT gen_random_uuid(),
  party_id uuid NOT NULL,
  amount numeric(14,2) NOT NULL CHECK(amount > 0),
+ discount_amount numeric(14,2) NOT NULL DEFAULT 0 CHECK(discount_amount >= 0),
+ discount_percent numeric(5,2) CHECK(discount_percent IS NULL OR discount_percent BETWEEN 0 AND 100),
  paid_at timestamptz NOT NULL DEFAULT now(),
  created_at timestamptz NOT NULL DEFAULT now(),
  PRIMARY KEY(owner_id,id),
  FOREIGN KEY(owner_id,party_id) REFERENCES parties(owner_id,id) ON DELETE CASCADE
 );
+ALTER TABLE recoveries ADD COLUMN IF NOT EXISTS discount_amount numeric(14,2) NOT NULL DEFAULT 0 CHECK(discount_amount >= 0);
+ALTER TABLE recoveries ADD COLUMN IF NOT EXISTS discount_percent numeric(5,2) CHECK(discount_percent IS NULL OR discount_percent BETWEEN 0 AND 100);
 CREATE INDEX IF NOT EXISTS recovery_party_date ON recoveries(owner_id,party_id,paid_at DESC);
 ALTER TABLE entries ADD COLUMN IF NOT EXISTS buyer text NOT NULL DEFAULT '';
 ALTER TABLE entries ADD COLUMN IF NOT EXISTS quality_id uuid;

@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft, CalendarDays, ChevronRight, Download, MoreVertical, Package, Search, Users, Wallet, X } from "lucide-react";
+import { ArrowLeft, CalendarDays, ChevronRight, Download, MoreVertical, Package, Search, Share2, Users, Wallet, X } from "lucide-react";
 import { formatRupees } from "@/lib/money";
 import { formatShortDate } from "@/lib/date";
 import {
@@ -69,6 +69,7 @@ function HistoryContent() {
   const [deleteEntry, setDeleteEntry] = useState<BrokeryEntry | null>(null);
   const [rangeOpen, setRangeOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [exportPreview, setExportPreview] = useState<{ format: "csv" | "pdf"; fileName: string; blob: Blob; text?: string; previewUrl?: string } | null>(null);
 
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
@@ -106,10 +107,9 @@ function HistoryContent() {
     }
   }
 
-  function exportCsv(entries: BrokeryEntry[], fileName: string, partyName?: string) {
+  function buildCsv(entries: BrokeryEntry[], fileName: string, partyName?: string) {
     if (entries.length === 0) {
-      showToast("No records to export");
-      return;
+      throw new Error("No records to export");
     }
     const columns: { label: string; value: (entry: BrokeryEntry) => string }[] = [
       { label: "Date", value: (entry) => new Date(entry.createdAt).toLocaleString() },
@@ -133,13 +133,12 @@ function HistoryContent() {
       columns.map(({ label }) => escapeCsv(label)).join(","),
       ...entries.map((entry) => columns.map(({ value }) => escapeCsv(value(entry))).join(",")),
     ].join("\r\n");
-    const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = fileName;
-    anchor.click();
-    URL.revokeObjectURL(url);
+    return { format: "csv" as const, fileName, blob: new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }), text: csv };
+  }
+
+  function exportCsv(entries: BrokeryEntry[], fileName: string, partyName?: string) {
+    try { setExportPreview(buildCsv(entries, fileName, partyName)); }
+    catch (error) { showToast(userMessage(error)); }
   }
 
   function receiptFileName(entry: BrokeryEntry, extension: "csv" | "pdf") {
@@ -147,10 +146,9 @@ function HistoryContent() {
     return `${safeParty}.${extension}`;
   }
 
-  function exportPdf(entries: BrokeryEntry[], recoveries: RecoveryRecord[], openingBalance: bigint, fileName: string) {
+  function buildPdf(entries: BrokeryEntry[], recoveries: RecoveryRecord[], openingBalance: bigint, fileName: string) {
     if (entries.length === 0 && recoveries.length === 0) {
-      showToast("No records to export");
-      return;
+      throw new Error("No records to export");
     }
     type StatementRow = { date: Date | null; ref: string; quality: string; bags: string; rate: string; debit: bigint; credit: bigint };
     const rows: StatementRow[] = [
@@ -162,7 +160,7 @@ function HistoryContent() {
       })),
       ...recoveries.map((record) => ({
         date: new Date(record.paidAt), ref: `R-${record.id.slice(0, 8)}`,
-        quality: "", bags: "", rate: "", debit: 0n, credit: record.amountPaise,
+        quality: "", bags: "", rate: "", debit: 0n, credit: record.amountPaise + record.discountPaise,
       })),
     ].sort((a, b) => a.date.getTime() - b.date.getTime() || a.ref.localeCompare(b.ref));
     const totalDebit = rows.reduce((total, row) => total + row.debit, 0n);
@@ -262,30 +260,32 @@ function HistoryContent() {
     pdfDocument += `xref\n0 ${objects.length}\n0000000000 65535 f \n`;
     for (let id = 1; id < objects.length; id++) pdfDocument += `${String(offsets[id]).padStart(10, "0")} 00000 n \n`;
     pdfDocument += `trailer\n<< /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
-    const url = URL.createObjectURL(new Blob([pdfDocument], { type: "application/pdf" }));
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = fileName;
-    anchor.click();
-    URL.revokeObjectURL(url);
+    const blob = new Blob([pdfDocument], { type: "application/pdf" });
+    return { format: "pdf" as const, fileName, blob, previewUrl: URL.createObjectURL(blob) };
+  }
+
+  function exportPdf(entries: BrokeryEntry[], recoveries: RecoveryRecord[], openingBalance: bigint, fileName: string) {
+    try { setExportPreview(buildPdf(entries, recoveries, openingBalance, fileName)); }
+    catch (error) { showToast(userMessage(error)); }
+  }
+
+  async function fetchAllEntries(historyFilter: typeof filter) {
+    const result: BrokeryEntry[] = [];
+    let cursor: Cursor | null = null;
+    while (true) {
+      const page = await fetchHistoryPage(historyFilter, cursor);
+      result.push(...page);
+      if (page.length < 30) break;
+      const last = page[page.length - 1];
+      cursor = { createdAtIso: new Date(last.createdAt).toISOString(), id: last.id };
+    }
+    return result;
   }
 
   async function exportFiltered(format: "csv" | "pdf") {
     if (exporting) return;
     setExporting(true);
     try {
-      async function fetchAllEntries(historyFilter: typeof filter) {
-        const result: BrokeryEntry[] = [];
-        let cursor: Cursor | null = null;
-        while (true) {
-          const page = await fetchHistoryPage(historyFilter, cursor);
-          result.push(...page);
-          if (page.length < 30) break;
-          const last = page[page.length - 1];
-          cursor = { createdAtIso: new Date(last.createdAt).toISOString(), id: last.id };
-        }
-        return result;
-      }
       const allEntries = await fetchAllEntries(filter);
       const safeParty = (selectedParty?.name ?? "all_parties").replace(/[^a-z0-9-_]+/gi, "_");
       if (format === "csv") exportCsv(allEntries, `ledger_${safeParty}_${filter.preset}.csv`);
@@ -302,7 +302,7 @@ function HistoryContent() {
         const openingEntries = range ? historicalEntries.filter((entry) => entry.createdAt < range[0]) : [];
         const openingRecoveries = range ? allRecoveries.filter((record) => record.paidAt < range[0]) : [];
         const openingBalance = openingEntries.reduce((total, entry) => total + entry.totalBrokeryPaise, 0n)
-          - openingRecoveries.reduce((total, record) => total + record.amountPaise, 0n);
+          - openingRecoveries.reduce((total, record) => total + record.amountPaise + record.discountPaise, 0n);
         exportPdf(allEntries, reportRecoveries, openingBalance, `ledger_${safeParty}_${filter.preset}.pdf`);
       }
     } catch (error) {
@@ -310,6 +310,51 @@ function HistoryContent() {
     } finally {
       setExporting(false);
     }
+  }
+
+  async function shareEntries(entries: BrokeryEntry[], title: string) {
+    try {
+      const text = entries.map((entry) => [
+        `Party: ${entry.partyName}`,
+        `Date: ${new Date(entry.createdAt).toLocaleString()}`,
+        `Buyer: ${entry.buyer || "—"}`,
+        `Quality: ${entry.qualityName || "—"}`,
+        `Bags: ${entry.bags}`,
+        `Rate per bag: ${formatRupees(entry.commissionPerBagPaise)}`,
+        `Brokery: ${formatRupees(entry.totalBrokeryPaise)}`,
+        entry.remarks ? `Remarks: ${entry.remarks}` : "",
+      ].filter(Boolean).join("\n")).join("\n\n──────────\n\n");
+      if (typeof navigator.share === "function") await navigator.share({ title, text });
+      else if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); showToast("Ledger copied to clipboard"); }
+      else showToast("Sharing is not available in this browser");
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") return;
+      showToast(userMessage(error));
+    }
+  }
+
+  function downloadPreview() {
+    if (!exportPreview) return;
+    const url = exportPreview.previewUrl ?? URL.createObjectURL(exportPreview.blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = exportPreview.fileName;
+    anchor.click();
+    if (!exportPreview.previewUrl) URL.revokeObjectURL(url);
+    setExportPreview(null);
+  }
+
+  function closeExportPreview() {
+    if (exportPreview?.previewUrl) URL.revokeObjectURL(exportPreview.previewUrl);
+    setExportPreview(null);
+  }
+
+  async function shareAllEntries() {
+    if (exporting) return;
+    setExporting(true);
+    try { await shareEntries(await fetchAllEntries(filter), "Brokerage Hisab ledger"); }
+    catch (error) { showToast(userMessage(error)); }
+    finally { setExporting(false); }
   }
 
   const filter = controller.filter;
@@ -429,7 +474,8 @@ function HistoryContent() {
       </div>
       {qualityCounts.size > 0 && <div className="mt-3 flex flex-wrap gap-2">{[...qualityCounts].map(([name, count]) => <span key={name} className="rounded-full bg-primary-soft px-3 py-1 text-xs font-medium text-primary">{name} · {count}</span>)}</div>}
 
-      <div className="mt-3 flex justify-end gap-2">
+      <div className="mt-3 flex flex-wrap justify-end gap-2">
+        <button type="button" onClick={() => void shareAllEntries()} disabled={exporting || items.length === 0} className="inline-flex h-10 items-center gap-2 rounded-xl border border-primary/25 bg-white px-3 text-sm font-medium text-primary transition hover:bg-primary-soft disabled:opacity-50"><Share2 size={16} /> Share all</button>
         <button type="button" onClick={() => void exportFiltered("csv")} disabled={exporting || items.length === 0} className="inline-flex h-10 items-center gap-2 rounded-xl border border-primary/25 bg-white px-3 text-sm font-medium text-primary transition hover:bg-primary-soft disabled:opacity-50"><Download size={16} /> {exporting ? t("Preparing…") : t("Export CSV")}</button>
         <button type="button" onClick={() => void exportFiltered("pdf")} disabled={exporting || items.length === 0} className="inline-flex h-10 items-center gap-2 rounded-xl border border-primary/25 bg-white px-3 text-sm font-medium text-primary transition hover:bg-primary-soft disabled:opacity-50"><Download size={16} /> {exporting ? t("Preparing…") : t("Export PDF")}</button>
       </div>
@@ -466,6 +512,7 @@ function HistoryContent() {
                   onDelete={() => setDeleteEntry(entry)}
                   onExportCsv={() => exportCsv([entry], receiptFileName(entry, "csv"))}
                   onExportPdf={() => exportPdf([entry], [], 0n, receiptFileName(entry, "pdf"))}
+                  onShare={() => void shareEntries([entry], `${entry.partyName} ledger entry`)}
                 />
               </div>
             </Card>
@@ -531,6 +578,16 @@ function HistoryContent() {
         }}
       />
 
+      {exportPreview && <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/50 md:items-center" role="dialog" aria-modal="true" aria-label="Export preview">
+        <div className="flex max-h-[94dvh] w-full max-w-5xl flex-col rounded-t-2xl bg-white p-4 shadow-2xl md:max-h-[90vh] md:rounded-2xl md:p-5">
+          <div className="mb-3 flex items-center gap-3"><div className="min-w-0 flex-1"><h2 className="text-lg font-bold">Preview {exportPreview.format.toUpperCase()}</h2><p className="truncate text-xs text-black/50">{exportPreview.fileName}</p></div><IconButton title="Close preview" onClick={closeExportPreview}><X size={20} /></IconButton></div>
+          <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-black/10 bg-slate-50">
+            {exportPreview.format === "pdf" && exportPreview.previewUrl ? <iframe title="PDF export preview" src={exportPreview.previewUrl} className="h-[65dvh] w-full bg-white" /> : <div className="max-h-[65dvh] overflow-auto bg-white p-3"><table className="min-w-full border-collapse text-left text-xs"><tbody>{(exportPreview.text ?? "").split("\r\n").filter(Boolean).map((row, index) => <tr key={index} className={index < 3 ? "bg-primary-soft font-semibold" : index === 3 ? "bg-primary text-white" : index % 2 ? "bg-white" : "bg-slate-50"}>{row.split(",").map((cell, cellIndex) => <td key={cellIndex} className="max-w-64 border border-black/10 px-2 py-1.5">{cell.replace(/^\"|\"$/g, "").replace(/\"\"/g, "\"")}</td>)}</tr>)}</tbody></table></div>}
+          </div>
+          <div className="mt-3 flex justify-end gap-2"><button type="button" onClick={closeExportPreview} className="h-10 rounded-xl px-4 text-sm font-semibold text-black/60 hover:bg-black/5">Cancel</button><button type="button" onClick={downloadPreview} className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-white hover:bg-primary/90"><Download size={16} /> Download</button></div>
+        </div>
+      </div>}
+
       {detailsEntry !== null && (
         <EntryDetailsModal entry={detailsEntry} onClose={() => setDetailsEntry(null)} />
       )}
@@ -563,7 +620,7 @@ function HistoryContent() {
   );
 }
 
-function EntryMenu({ onEdit, onDelete, onExportCsv, onExportPdf }: { onEdit: () => void; onDelete: () => void; onExportCsv: () => void; onExportPdf: () => void }) {
+function EntryMenu({ onEdit, onDelete, onExportCsv, onExportPdf, onShare }: { onEdit: () => void; onDelete: () => void; onExportCsv: () => void; onExportPdf: () => void; onShare: () => void }) {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState<{ top: number; right: number; above: boolean } | null>(null);
@@ -575,7 +632,7 @@ function EntryMenu({ onEdit, onDelete, onExportCsv, onExportPdf }: { onEdit: () 
     const button = document.activeElement;
     const rect = button instanceof HTMLElement ? button.getBoundingClientRect() : null;
     if (!rect) return;
-    const menuHeight = 192;
+    const menuHeight = 232;
     setPosition({
       top: rect.bottom + menuHeight + 8 > window.innerHeight ? rect.top - 8 : rect.bottom + 8,
       right: Math.max(8, window.innerWidth - rect.right),
@@ -607,6 +664,9 @@ function EntryMenu({ onEdit, onDelete, onExportCsv, onExportPdf }: { onEdit: () 
             className={`fixed z-[101] w-36 overflow-hidden rounded-xl border border-black/10 bg-white py-1 shadow-lg ${position.above ? "-translate-y-full" : ""}`}
             style={{ top: position.top, right: position.right }}
           >
+            <button type="button" className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm hover:bg-black/5" onClick={() => { setOpen(false); onShare(); }}>
+              <Share2 size={15} /> {t("Share")}
+            </button>
             <button
               type="button"
               className="block w-full px-4 py-2.5 text-left text-sm hover:bg-black/5"

@@ -9,6 +9,7 @@ import { userMessage, useToast } from "./app-state";
 import { ConfirmDialog } from "./ui";
 import { LanguageProvider, useLanguage } from "./language";
 import { ProfileMenu } from "./profile-menu";
+import { PwaInstall } from "./pwa-install";
 
 const NAV_ITEMS = [
   { href: "/entry", label: "Entry", Icon: PenLine },
@@ -88,6 +89,7 @@ function ShellContent({ children, email, name }: { children: ReactNode; email: s
                 {language === "en" ? "اردو" : "English"}
               </button>
             </div>
+            <PwaInstall />
             {children}
           </div>
         </main>

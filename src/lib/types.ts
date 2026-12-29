@@ -37,6 +37,7 @@ export interface RecoverySummary {
   partyDeleted: boolean;
   totalBrokeryPaise: bigint;
   totalPaidPaise: bigint;
+  totalDiscountPaise: bigint;
   balancePaise: bigint;
 }
 
@@ -44,6 +45,8 @@ export interface RecoveryRecord {
   id: string;
   partyId: string;
   amountPaise: bigint;
+  discountPaise: bigint;
+  discountPercent: string | null;
   paidAt: string;
 }
 
