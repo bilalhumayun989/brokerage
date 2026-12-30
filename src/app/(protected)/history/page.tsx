@@ -214,7 +214,7 @@ function HistoryContent() {
         tableY = 390;
       }
       commands.push(rect(32, tableY - 22, 778, 22, "0.12 0.39 0.31"));
-      const headers: [number, string][] = [[38,"Date"],[125,"Quality"],[390,"Bags"],[435,"Rate"],[510,"Debit"],[590,"Cash"],[660,"Munshiana"],[755,"Balance"]];
+      const headers: [number, string][] = [[38,"Date"],[125,"Quality"],[390,"Bags"],[435,"Rate"],[510,"Debit"],[590,"Credit"],[660,"Munshiana"],[755,"Balance"]];
       headers.forEach(([x, value]) => commands.push(text(x, tableY - 14, value, 7, true, "1 1 1")));
       let rowY = tableY - 39;
       pageRows.forEach((row, index) => {
