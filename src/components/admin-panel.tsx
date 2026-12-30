@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  ArchiveRestore,
   Ban,
   CalendarDays,
   Check,
@@ -11,8 +12,10 @@ import {
   User,
 } from "lucide-react";
 import {
-  deleteAdminUser,
+  archiveAdminUser,
   fetchAdminUsers,
+  purgeAdminUser,
+  restoreAdminUser,
   reviewUser,
 } from "@/lib/repositories/admin-repository";
 import { signOut } from "@/lib/repositories/auth-repository";
@@ -30,7 +33,7 @@ import {
   TextButton,
 } from "./ui";
 
-const FILTERS = ["pending", "approved", "rejected", "all"] as const;
+const FILTERS = ["pending", "approved", "rejected", "all", "archived"] as const;
 
 function StatusBadge({ status }: { status: string }) {
   const { t } = useLanguage();
@@ -100,9 +103,10 @@ export function AdminPanel({ email }: { email: string }) {
     setDeleteTarget(null);
     setBusy(true);
     try {
-      await deleteAdminUser(user.id);
+      if (user.archivedAt) await purgeAdminUser(user.id);
+      else await archiveAdminUser(user.id);
       await load();
-      showToast("User deleted");
+      showToast(user.archivedAt ? "User and all data permanently deleted" : "User moved to archive");
     } catch (e) {
       showToast(userMessage(e));
     } finally {
@@ -110,11 +114,24 @@ export function AdminPanel({ email }: { email: string }) {
     }
   }
 
-  const filtered =
-    filter === "all" ? users : users.filter((u) => u.status === filter);
+  async function restore(user: AdminUser) {
+    setBusy(true);
+    try {
+      await restoreAdminUser(user.id);
+      await load();
+      showToast("User restored");
+    } catch (e) {
+      showToast(userMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
 
-  const countFor = (f: string) =>
-    f === "all" ? users.length : users.filter((u) => u.status === f).length;
+  const usersIn = (f: string) =>
+    users.filter((u) =>
+      f === "archived" ? u.archivedAt : !u.archivedAt && (f === "all" || u.status === f),
+    );
+  const filtered = usersIn(filter);
 
   return (
     <div className="min-h-dvh bg-surface">
@@ -139,7 +156,7 @@ export function AdminPanel({ email }: { email: string }) {
                   : "border-black/15 bg-white text-black/70"
               }`}
             >
-              {t(f.charAt(0).toUpperCase() + f.slice(1))} ({countFor(f)})
+              {t(f.charAt(0).toUpperCase() + f.slice(1))} ({usersIn(f).length})
             </button>
           ))}
         </div>
@@ -190,7 +207,24 @@ export function AdminPanel({ email }: { email: string }) {
                   {user.role !== "admin" && (
                     <>
                       <div className="my-3 h-px bg-black/8" />
-                      {user.status === "pending" ? (
+                      {user.archivedAt ? (
+                        <div className="flex flex-wrap justify-end gap-2">
+                          <TextButton disabled={busy} onClick={() => void restore(user)}>
+                            <span className="inline-flex items-center gap-1.5">
+                              <ArchiveRestore size={18} /> {t("Restore user")}
+                            </span>
+                          </TextButton>
+                          <TextButton
+                            className="text-danger"
+                            disabled={busy}
+                            onClick={() => setDeleteTarget(user)}
+                          >
+                            <span className="inline-flex items-center gap-1.5">
+                              <Trash2 size={18} /> {t("Delete permanently")}
+                            </span>
+                          </TextButton>
+                        </div>
+                      ) : user.status === "pending" ? (
                         <div className="flex items-center gap-2">
                           <SmallFilledButton
                             className="flex-1"
@@ -209,7 +243,7 @@ export function AdminPanel({ email }: { email: string }) {
                             <Ban size={20} />
                           </IconButton>
                           <IconButton
-                            title={t("Delete user and data")}
+                            title={t("Delete user")}
                             disabled={busy}
                             onClick={() => setDeleteTarget(user)}
                           >
@@ -240,9 +274,13 @@ export function AdminPanel({ email }: { email: string }) {
 
       <ConfirmDialog
         open={deleteTarget !== null}
-        title="Delete user?"
-        message={`Permanently delete ${deleteTarget?.email ?? ""} and their account data? This cannot be undone.`}
-        confirmLabel="Delete permanently"
+        title={deleteTarget?.archivedAt ? "Delete user permanently?" : "Move user to archive?"}
+        message={
+          deleteTarget?.archivedAt
+            ? `Permanently delete ${deleteTarget.email} and all their data? This cannot be undone.`
+            : `${deleteTarget?.email ?? ""} will be signed out and unable to sign in. Their data is kept and can be restored from the archive.`
+        }
+        confirmLabel={deleteTarget?.archivedAt ? "Delete permanently" : "Move to archive"}
         confirmClassName="bg-danger"
         onCancel={() => setDeleteTarget(null)}
         onConfirm={() => {

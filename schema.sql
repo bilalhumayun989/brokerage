@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS app_users (
 );
 ALTER TABLE app_users ADD COLUMN IF NOT EXISTS name text NOT NULL DEFAULT '';
 ALTER TABLE app_users ADD COLUMN IF NOT EXISTS reset_attempts integer NOT NULL DEFAULT 0;
+ALTER TABLE app_users ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
 CREATE TABLE IF NOT EXISTS sessions (
  digest text PRIMARY KEY, user_id uuid NOT NULL REFERENCES app_users ON DELETE CASCADE,
  expires timestamptz NOT NULL DEFAULT now()+interval '7 days'

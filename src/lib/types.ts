@@ -80,4 +80,5 @@ export interface AdminUser {
   role: string;
   status: string;
   createdAt: string;
+  archivedAt: string | null;
 }

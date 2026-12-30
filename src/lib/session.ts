@@ -16,7 +16,7 @@ export const digest = (value: string) =>
 export async function sessionUser(db: postgres.Sql, hash: string) {
   const [user] = await db<{ id: string; email: string; name: string; role: string; status: string }[]>`
     SELECT id, email, name, role, status FROM sessions JOIN app_users ON id = user_id
-    WHERE digest = ${hash} AND expires > now()`;
+    WHERE digest = ${hash} AND expires > now() AND deleted_at IS NULL`;
   return user;
 }
 

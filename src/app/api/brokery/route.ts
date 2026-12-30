@@ -277,7 +277,7 @@ export async function POST(req: NextRequest) {
         return fail("Enter a password between 8 and 1024 characters.");
       const [existing] =
         action === "login"
-          ? await db`select id,password_hash from app_users where email=${email}`
+          ? await db`select id,password_hash,deleted_at from app_users where email=${email}`
           : [];
       const salt = existing?.password_hash.split(":")[0] ?? random();
       const key = (await derive(password, salt, 64)) as Buffer;
@@ -303,6 +303,8 @@ export async function POST(req: NextRequest) {
           ))
       )
         return fail("Incorrect email or password.");
+      if (existing?.deleted_at)
+        return fail("This account has been archived. Contact the administrator.", 403);
       const token = random();
       await db.begin(async (tx) => {
         const user =
@@ -334,17 +336,25 @@ export async function POST(req: NextRequest) {
       return res;
     }
     if (user.status !== "approved") return fail("Approval required.", 403);
-    if (["users", "review", "deleteUser"].includes(action)) {
+    if (["users", "review", "deleteUser", "restoreUser", "purgeUser"].includes(action)) {
       if (user.role !== "admin")
         return fail("Administrator access required.", 403);
       if (action === "users")
         return json(
-          await db`select id,email,role,status,created_at as "createdAt" from app_users order by created_at desc`,
+          await db`select id,email,role,status,created_at as "createdAt",deleted_at as "archivedAt" from app_users order by created_at desc`,
         );
-      if (action === "review")
-        await db`update app_users set status=${status} where id=${id} and role='user'`;
-      else await db`delete from app_users where id=${id} and role='user'`;
-      return json();
+      const changed = await db.begin(async (tx) => {
+        if (action === "review")
+          return tx`update app_users set status=${status} where id=${id} and role='user' and deleted_at is null returning id`;
+        if (action === "restoreUser")
+          return tx`update app_users set deleted_at=null where id=${id} and role='user' and deleted_at is not null returning id`;
+        if (action === "purgeUser")
+          return tx`delete from app_users where id=${id} and role='user' and deleted_at is not null returning id`;
+        const archived = await tx`update app_users set deleted_at=now() where id=${id} and role='user' and deleted_at is null returning id`;
+        if (archived.length) await tx`delete from sessions where user_id=${id}`;
+        return archived;
+      });
+      return changed.length ? json() : fail("User unavailable. Refresh and try again.");
     }
     const result = await records(db, user.id, b);
     return result === undefined
