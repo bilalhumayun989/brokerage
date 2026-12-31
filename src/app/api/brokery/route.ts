@@ -336,7 +336,7 @@ export async function POST(req: NextRequest) {
       return res;
     }
     if (user.status !== "approved") return fail("Approval required.", 403);
-    if (["users", "review", "deleteUser", "restoreUser", "purgeUser"].includes(action)) {
+    if (["users", "review", "deleteUser", "archiveUser", "restoreUser", "purgeUser"].includes(action)) {
       if (user.role !== "admin")
         return fail("Administrator access required.", 403);
       if (action === "users")
